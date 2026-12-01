@@ -2,6 +2,8 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import {
+  MerchantFulfillmentEventType,
+  MerchantFulfillmentStatus,
   OrderPaymentProofStatus,
   OrderStatus,
   Prisma,
@@ -10,6 +12,8 @@ import { prisma } from "@/lib/prisma";
 import { defaultDeliverySettings } from "@/lib/data-access/delivery-settings";
 import { enqueueOrderNotifications } from "@/lib/data-access/order-notifications";
 import { getCommissionBreakdown } from "@/lib/commerce/pricing";
+import { getPaymentSystemSettings } from "@/lib/data-access/super-admin-settings";
+import { getTaxSystemSettings } from "@/lib/data-access/super-admin-settings";
 import {
   InsufficientProductStockError,
   recordOrderSale,
@@ -45,6 +49,8 @@ const customerOrderFields = {
   deliveryPhone: true,
   deliveryAddress: true,
   subtotal: true,
+  taxRateBasisPoints: true,
+  taxAmount: true,
   currency: true,
   createdAt: true,
   updatedAt: true,
@@ -71,6 +77,22 @@ const customerOrderFields = {
 
 const customerOrderDetailFields = {
   ...customerOrderFields,
+  items: {
+    select: { ...orderItemFields, sellerId: true },
+    orderBy: { createdAt: "asc" as const },
+  },
+  merchantFulfillments: {
+    select: {
+      sellerId: true,
+      status: true,
+      carrier: true,
+      trackingNumber: true,
+      shippedAt: true,
+      deliveredAt: true,
+      notes: true,
+    },
+    orderBy: { createdAt: "asc" as const },
+  },
   shipments: {
     select: {
       id: true,
@@ -129,6 +151,13 @@ export class OrderInventoryUnavailableError extends Error {
   constructor() {
     super("One or more products are unavailable or have insufficient stock");
     this.name = "OrderInventoryUnavailableError";
+  }
+}
+
+export class QuoteRequiredProductOrderError extends Error {
+  constructor() {
+    super("A price quote is required before ordering this product");
+    this.name = "QuoteRequiredProductOrderError";
   }
 }
 
@@ -210,6 +239,8 @@ export async function createCustomerOrder(
   input: CreateOrderInput,
 ) {
   const requestHash = hashOrderInput(input);
+  const paymentSettings = await getPaymentSystemSettings();
+  const taxSettings = await getTaxSystemSettings();
   const existing = await findExistingOrder(
     customerId,
     idempotencyKey,
@@ -246,6 +277,8 @@ export async function createCustomerOrder(
             seller: true,
             ownerId: true,
             price: true,
+            minimumPrice: true,
+            maximumPrice: true,
             stockQuantity: true,
             updatedAt: true,
             categoryInfo: { select: { commissionBasisPoints: true } },
@@ -254,6 +287,15 @@ export async function createCustomerOrder(
         });
         if (products.length !== input.items.length) {
           throw new OrderInventoryUnavailableError();
+        }
+        if (
+          products.some(
+            (product) =>
+              product.minimumPrice !== null ||
+              product.maximumPrice !== null,
+          )
+        ) {
+          throw new QuoteRequiredProductOrderError();
         }
 
         const productsById = new Map(products.map((product) => [product.id, product]));
@@ -264,6 +306,7 @@ export async function createCustomerOrder(
               product.price,
               product.categoryInfo.commissionBasisPoints,
               product.subcategory?.commissionBasisPoints ?? null,
+              paymentSettings.platformCommissionBasisPoints,
             ),
           ]),
         );
@@ -317,6 +360,7 @@ export async function createCustomerOrder(
             where: { code: input.couponCode },
             select: {
               id: true,
+              merchantId: true,
               discountType: true,
               discountValue: true,
               minimumSubtotal: true,
@@ -336,9 +380,25 @@ export async function createCustomerOrder(
             coupon.status === "ended" ||
             coupon.status !== "active" ||
             coupon.startsAt > now ||
-            coupon.endsAt < now ||
-            subtotal < coupon.minimumSubtotal
+            coupon.endsAt < now
           ) {
+            throw new Error("Coupon is invalid or not active");
+          }
+          if (
+            coupon.merchantId &&
+            products.some((product) => product.ownerId !== coupon.merchantId)
+          ) {
+            throw new Error("Coupon is not valid for one or more products in this order");
+          }
+          const couponSubtotal = coupon.merchantId
+            ? input.items.reduce((total, item) => {
+                const product = productsById.get(item.productId);
+                if (!product || product.ownerId !== coupon.merchantId) return total;
+                const pricing = pricingByProduct.get(product.id);
+                return total + (pricing?.customerPrice ?? 0) * item.quantity;
+              }, 0)
+            : subtotal;
+          if (couponSubtotal < coupon.minimumSubtotal) {
             throw new Error("Coupon is invalid or not active");
           }
           if (coupon.usageLimit !== null && coupon._count.redemptions >= coupon.usageLimit) {
@@ -352,16 +412,43 @@ export async function createCustomerOrder(
           }
           discountAmount =
             coupon.discountType === "percentage"
-              ? Math.floor((subtotal * coupon.discountValue) / 100)
+              ? Math.floor((couponSubtotal * coupon.discountValue) / 100)
               : coupon.discountValue;
           if (coupon.maximumDiscount !== null) {
             discountAmount = Math.min(discountAmount, coupon.maximumDiscount);
           }
-          discountAmount = Math.min(discountAmount, subtotal);
+          discountAmount = Math.min(discountAmount, couponSubtotal);
           couponId = coupon.id;
         }
-
-
+        const taxableBase = Math.max(subtotal - discountAmount, 0);
+        const taxRateBasisPoints = taxSettings.taxEnabled
+          ? taxSettings.taxRateBasisPoints
+          : 0;
+        const taxAmount =
+          taxRateBasisPoints > 0
+            ? taxSettings.taxInclusivePricing
+              ? Math.round(
+                  taxableBase -
+                    taxableBase /
+                      (1 + taxRateBasisPoints / 10_000),
+                )
+              : Math.round(
+                  (taxableBase * taxRateBasisPoints) / 10_000,
+                )
+            : 0;
+        if (
+          subtotal + deliveryFee + (taxSettings.taxInclusivePricing ? 0 : taxAmount) >
+          maxOrderSubtotal
+        ) {
+          throw new OrderSubtotalTooLargeError();
+        }
+        const fulfillmentSellerIds = [
+          ...new Set(
+            input.items
+              .map((item) => productsById.get(item.productId)?.ownerId)
+              .filter((sellerId): sellerId is string => Boolean(sellerId)),
+          ),
+        ];
         const createdOrder = await transaction.order.create({
           data: {
             customerId,
@@ -382,6 +469,19 @@ export async function createCustomerOrder(
             deliveryPhone: input.deliveryPhone,
             deliveryAddress: input.deliveryAddress,
             subtotal,
+            taxRateBasisPoints,
+            taxAmount,
+            merchantFulfillments: {
+              create: fulfillmentSellerIds.map((sellerId) => ({
+                sellerId,
+                events: {
+                  create: {
+                    eventType: MerchantFulfillmentEventType.order_placed,
+                    note: "Order placed",
+                  },
+                },
+              })),
+            },
             items: {
               create: input.items.map((item) => {
                 const product = productsById.get(item.productId);
@@ -418,6 +518,41 @@ export async function createCustomerOrder(
               discountAmount,
               currency: createdOrder.currency,
             },
+          });
+        }
+        if (input.cartSessionId) {
+          await transaction.productEngagementEvent.updateMany({
+            where: {
+              cartSessionId: input.cartSessionId,
+              eventType: "cart_add",
+              orderId: null,
+              productId: { in: input.items.map((item) => item.productId) },
+            },
+            data: { orderId: createdOrder.id },
+          });
+        }
+        if (fulfillmentSellerIds.length) {
+          const preferences = await transaction.merchantPreference.findMany({
+            where: { merchantId: { in: fulfillmentSellerIds } },
+            select: { merchantId: true, notificationInApp: true },
+          });
+          const disabledNotifications = new Set(
+            preferences
+              .filter((preference) => !preference.notificationInApp)
+              .map((preference) => preference.merchantId),
+          );
+          await transaction.merchantNotification.createMany({
+            data: fulfillmentSellerIds
+              .filter(
+                (sellerId) => !disabledNotifications.has(sellerId),
+              )
+              .map((sellerId) => ({
+                merchantId: sellerId,
+                title: "New order received",
+                message: `Order #${createdOrder.id.slice(-8).toUpperCase()} includes items from your shop.`,
+                type: "order_new",
+                linkUrl: `/merchant/orders/${encodeURIComponent(createdOrder.id)}`,
+              })),
           });
         }
         await enqueueOrderNotifications(transaction, createdOrder.id, "placed");
@@ -620,6 +755,30 @@ export async function cancelCustomerOrder(customerId: string, id: string) {
         });
         if (updated.count !== 1) throw new OrderStatusConflictError();
 
+        const affectedFulfillments =
+          await transaction.merchantOrderFulfillment.findMany({
+            where: {
+              orderId: id,
+              status: { not: MerchantFulfillmentStatus.cancelled },
+            },
+            select: { id: true },
+          });
+        await transaction.merchantOrderFulfillment.updateMany({
+          where: {
+            orderId: id,
+            status: { not: MerchantFulfillmentStatus.cancelled },
+          },
+          data: { status: MerchantFulfillmentStatus.cancelled },
+        });
+        if (affectedFulfillments.length) {
+          await transaction.merchantOrderFulfillmentEvent.createMany({
+            data: affectedFulfillments.map((fulfillment) => ({
+              fulfillmentId: fulfillment.id,
+              eventType: MerchantFulfillmentEventType.cancelled,
+              note: "Customer cancelled the order",
+            })),
+          });
+        }
         await reverseOrderSale(transaction, id, order.items, customerId);
         await enqueueOrderNotifications(transaction, id, OrderStatus.cancelled);
         return transaction.order.findUnique({
@@ -755,6 +914,31 @@ export async function updateOrderStatusAsAdmin(
 
         if (nextStatus === OrderStatus.cancelled) {
           await reverseOrderSale(transaction, id, order.items, actorId ?? null);
+          const affectedFulfillments =
+            await transaction.merchantOrderFulfillment.findMany({
+              where: {
+                orderId: id,
+                status: { not: MerchantFulfillmentStatus.cancelled },
+              },
+              select: { id: true },
+            });
+          await transaction.merchantOrderFulfillment.updateMany({
+            where: {
+              orderId: id,
+              status: { not: MerchantFulfillmentStatus.cancelled },
+            },
+            data: { status: MerchantFulfillmentStatus.cancelled },
+          });
+          if (affectedFulfillments.length) {
+            await transaction.merchantOrderFulfillmentEvent.createMany({
+              data: affectedFulfillments.map((fulfillment) => ({
+                fulfillmentId: fulfillment.id,
+                actorId: actorId ?? null,
+                eventType: MerchantFulfillmentEventType.cancelled,
+                note: "Order cancelled by an administrator",
+              })),
+            });
+          }
         }
 
         await enqueueOrderNotifications(transaction, id, nextStatus);

@@ -16,7 +16,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const actor = await requireMerchantWorkspaceUser("canManageProducts");
+    const actor = await requireMerchantWorkspaceUser("products.manage");
     const { id } = await context.params;
     if (!id || id.length > 100) {
       return Response.json({ error: "Invalid product ID" }, { status: 400 });

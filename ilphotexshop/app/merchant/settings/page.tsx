@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import CustomerPasswordForm from "@/components/customer/customer-password-form";
 import MerchantPreferencesForm from "@/components/merchant/preferences-form";
-import { requireMerchantPageUser } from "@/lib/authorization";
+import { requireMerchantPageUser, requireMerchantWorkspacePermission } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = { title: "Settings | Merchant portal" };
@@ -17,6 +17,7 @@ export default function MerchantSettingsPage() {
 }
 
 async function MerchantSettingsContent() {
+  await requireMerchantWorkspacePermission("settings.manage");
   const merchant = await requireMerchantPageUser();
   const account = await prisma.user.findUnique({
     where: { id: merchant.id },

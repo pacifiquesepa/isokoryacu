@@ -5,10 +5,12 @@ import { useState } from "react";
 
 type MerchantKycReviewActionsProps = {
   applicationId: string;
+  isReverification: boolean;
 };
 
 export default function MerchantKycReviewActions({
   applicationId,
+  isReverification,
 }: MerchantKycReviewActionsProps) {
   const router = useRouter();
   const [decision, setDecision] = useState<"approve" | "reject" | null>(null);
@@ -81,7 +83,9 @@ export default function MerchantKycReviewActions({
           )}
           <p>
             {decision === "approve"
-              ? "Approval grants the applicant the seller role. Uploaded KYC documents are retained."
+              ? isReverification
+                ? "Approval confirms the updated merchant details. The seller role remains unchanged."
+                : "Approval grants the applicant the seller role. Uploaded KYC documents are retained."
               : "Declining deletes this application and both uploaded files. A non-document audit entry is retained."}
           </p>
           <div className="super-admin-detail-actions">
@@ -119,7 +123,7 @@ export default function MerchantKycReviewActions({
             }}
             type="button"
           >
-            Review approval
+            {isReverification ? "Approve re-verification" : "Review approval"}
           </button>
           <button
             className="super-admin-row-action is-danger"
@@ -129,7 +133,7 @@ export default function MerchantKycReviewActions({
             }}
             type="button"
           >
-            Review decline
+            {isReverification ? "Decline re-verification" : "Review decline"}
           </button>
         </div>
       )}

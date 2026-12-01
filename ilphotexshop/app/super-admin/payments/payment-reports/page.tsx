@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CreditCard, Download } from "lucide-react";
+import { CreditCard, Download, Eye } from "lucide-react";
 import SuperAdminAnalyticsReportExports from "@/components/super-admin/analytics-report-exports";
 import type { SuperAdminAnalyticsReport } from "@/lib/data-access/super-admin-analytics";
 import {
@@ -118,10 +118,10 @@ export default async function SuperAdminPaymentReportsPage({
     rows: report.rows.map((proof) => ({
       id: proof.id,
       label: `${proof.customer.name || proof.customer.email} · ${proof.customer.email}`,
-      detail: `${proof.order.id} · ${methodLabels[proof.method]} · ${proof.transactionReference}`,
+      detail: `${proof.order.id} · ${methodLabels[proof.method]} · ****${proof.transactionReference.slice(-4)}`,
       indicator: `${proof.status} · ${dateFormat.format(proof.createdAt)} · ${proof.reviewReason ?? "No review note"}`,
       metric: `${numberFormat.format(proof.amount)} ${proof.currency.trim()}`,
-      href: `/super-admin/records/orders/${encodeURIComponent(proof.order.id)}`,
+      href: `/super-admin/payments/payment-proofs/${encodeURIComponent(proof.id)}`,
     })),
   };
   const pageHref = (nextPage: number) =>
@@ -263,6 +263,7 @@ export default async function SuperAdminPaymentReportsPage({
                     <th scope="col">Amount</th>
                     <th scope="col">Status / Submitted</th>
                     <th scope="col">Review note</th>
+                    <th scope="col">View</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -289,6 +290,15 @@ export default async function SuperAdminPaymentReportsPage({
                         {dateFormat.format(proof.createdAt)}
                       </td>
                       <td>{proof.reviewReason ?? "—"}</td>
+                      <td>
+                        <Link
+                          aria-label={`View payment proof for order ${proof.order.id}`}
+                          className="super-admin-view-action"
+                          href={`/super-admin/payments/payment-proofs/${encodeURIComponent(proof.id)}`}
+                        >
+                          <Eye aria-hidden="true" size={15} /> View
+                        </Link>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

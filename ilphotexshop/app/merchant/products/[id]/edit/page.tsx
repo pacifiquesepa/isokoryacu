@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft, PackageCheck } from "lucide-react";
 import MerchantProductForm from "@/components/merchant/product-form";
-import { requireMerchantPageUser } from "@/lib/authorization";
+import { requireMerchantPageUser, requireMerchantWorkspacePermission } from "@/lib/authorization";
 import { getMerchantProduct } from "@/lib/data-access/merchant-dashboard";
 import {
   getActiveMerchantProductSubcategories,
@@ -32,7 +32,8 @@ async function EditMerchantProductContent({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const [seller, { id }] = await Promise.all([
+  const [, seller, { id }] = await Promise.all([
+    requireMerchantWorkspacePermission("products.manage"),
     requireMerchantPageUser(),
     params,
   ]);

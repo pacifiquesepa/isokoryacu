@@ -8,7 +8,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const merchant = await requireMerchantWorkspaceUser("canManageStaff");
+    const merchant = await requireMerchantWorkspaceUser("staff.manage");
     const { id } = await context.params;
     const parsedId = z.string().trim().min(1).max(100).safeParse(id);
     if (!parsedId.success) {

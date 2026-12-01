@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LifeBuoy } from "lucide-react";
+import { requireMerchantWorkspacePermission } from "@/lib/authorization";
+import { getSupportSystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = { title: "Help & Support | Merchant portal" };
 
-export default function MerchantHelpPage() {
+export default async function MerchantHelpPage() {
+  await requireMerchantWorkspacePermission("support.manage");
+  const support = await getSupportSystemSettings();
   return (
     <div className="merchant-page">
       <div className="merchant-page-heading"><div><div className="merchant-breadcrumb">Workspace / Help & Support</div><h1>Help & Support</h1><p>Merchant documentation and support resources.</p></div></div>
@@ -17,7 +21,11 @@ export default function MerchantHelpPage() {
           <article><h3>Support</h3><p>Review support tickets and scoped customer conversations from the Messages section.</p><Link className="merchant-panel-link" href="/merchant/support">Open tickets</Link></article>
         </div>
       </section>
-      <div className="merchant-info-banner" role="note">Live support phone and email values remain centralized in Super Admin system settings until dedicated merchant help contacts are connected to a data model.</div>
+      <div className="merchant-info-banner" role="note">
+        Contact support at <a href={`mailto:${support.supportEmail}`}>{support.supportEmail}</a>
+        {" "}or <a href={`tel:${support.supportPhone}`}>{support.supportPhone}</a>.
+        {" "}Working hours: {support.supportHours}.
+      </div>
     </div>
   );
 }

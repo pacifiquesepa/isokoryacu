@@ -108,10 +108,7 @@ async function SuperAdminSectionContent({
         </div>
       </div>
       <p className="super-admin-data-note" role="status">
-        {section[0] === "analytics" &&
-        section[1] === "revenue-analytics"
-          ? "Verified payment-provider data is not integrated. Order subtotals and receipt proofs are not reported as collected revenue."
-          : section[0] === "analytics"
+        {section[0] === "analytics"
           ? "The data needed for this report is not collected, so reliable results cannot be generated."
           : "This section does not yet have a supported data source or workflow. No figures or actions are being simulated."}
       </p>

@@ -6,8 +6,13 @@ import { notFound } from "next/navigation";
 import { ChevronLeft, Package } from "lucide-react";
 import SuperAdminRecordActions from "@/components/super-admin/record-actions";
 import MerchantOrderWorkflowActions from "@/components/merchant/order-workflow-actions";
-import { requireMerchantPageUser } from "@/lib/authorization";
+import {
+  getMerchantWorkspacePermissions,
+  requireMerchantPageUser,
+  requireMerchantWorkspacePermission,
+} from "@/lib/authorization";
 import { getMerchantOrder } from "@/lib/data-access/merchant-dashboard";
+import { getMerchantOrderPaymentStatus } from "@/lib/merchant-order-payment";
 
 export const metadata: Metadata = {
   title: "Order details | Merchant portal",
@@ -40,19 +45,36 @@ async function MerchantOrderDetailContent({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const [seller, { id }] = await Promise.all([
+  const [actor, seller, { id }] = await Promise.all([
+    requireMerchantWorkspacePermission("orders.view"),
     requireMerchantPageUser(),
     params,
   ]);
-  const order = await getMerchantOrder(seller, id);
+  const permissions = await getMerchantWorkspacePermissions(actor.id);
+  const canManage = Boolean(permissions?.isOwner || permissions?.permissions.includes("orders.manage"));
+  const order = await getMerchantOrder(seller, id, canManage);
   if (!order) notFound();
+  const fulfillment = order.merchantFulfillments[0];
+  const fulfillmentStatus = fulfillment?.status ?? "pending";
+  const paymentStatus = getMerchantOrderPaymentStatus({
+    paymentMode: order.paymentMode,
+    cashCollectedAt: order.cashCollectedAt,
+    proofStatuses: order.paymentProofs.map((proof) => proof.status),
+  });
+  const canCancel =
+    canManage &&
+    order.status === "pending" &&
+    !order.paymentProofs.some(
+      (proof) => proof.status === "pending" || proof.status === "approved",
+    );
   const sellerSubtotal = order.items.reduce(
     (sum, item) => sum + item.merchantLineTotal,
     0,
   );
   const recordFields = [
     { label: "Order ID", value: order.id },
-    { label: "Status", value: order.status },
+    { label: "Your fulfillment", value: fulfillmentStatus.replace(/_/g, " ") },
+    { label: "Payment", value: paymentStatus.replace(/_/g, " ") },
     { label: "Placed", value: dateFormat.format(order.createdAt) },
     ...order.items.map((item, index) => ({
       label: `Your item ${index + 1}`,
@@ -62,6 +84,22 @@ async function MerchantOrderDetailContent({
       label: "Your items subtotal",
       value: `${numberFormat.format(sellerSubtotal)} RWF`,
     },
+    ...(fulfillment?.carrier ? [{ label: "Carrier", value: fulfillment.carrier }] : []),
+    ...(fulfillment?.trackingNumber
+      ? [{ label: "Tracking number", value: fulfillment.trackingNumber }]
+      : []),
+    ...(canManage
+      ? [
+          { label: "Delivery recipient", value: order.deliveryName },
+          { label: "Delivery phone", value: order.deliveryPhone },
+          {
+            label: order.fulfillmentMethod === "pickup" ? "Pickup location" : "Delivery address",
+            value: order.fulfillmentMethod === "pickup"
+              ? order.pickupLocation ?? "To be confirmed"
+              : order.deliveryAddress,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -74,21 +112,103 @@ async function MerchantOrderDetailContent({
           <h1>Order #{order.id.slice(-8).toUpperCase()}</h1>
           <p>Placed {dateFormat.format(order.createdAt)} UTC</p>
         </div>
-        <span className={`merchant-status is-${order.status}`}>{order.status}</span>
+        <span className={`merchant-status is-${fulfillmentStatus}`}>
+          {fulfillmentStatus.replace(/_/g, " ")}
+        </span>
       </div>
       <div className="merchant-info-banner" role="note">
         This marketplace order may contain items from other shops. Only your
         shop&apos;s order items and subtotal are displayed below.
       </div>
-      <section className="merchant-panel merchant-dashboard-section">
+      <div className="merchant-info-banner" role="status">
+        Payment status: <strong>{paymentStatus.replace(/_/g, " ")}</strong>.
+        Payment verification is managed centrally.
+      </div>
+      {canManage && <section className="merchant-panel merchant-dashboard-section">
         <div className="merchant-panel-heading">
           <div>
             <h2>Order workflow</h2>
-            <p>Update only the fulfillment state for this marketplace order.</p>
+            <p>Update fulfillment and tracking for only the items sold by your shop.</p>
           </div>
         </div>
-        <MerchantOrderWorkflowActions orderId={order.id} status={order.status} />
-      </section>
+        <MerchantOrderWorkflowActions
+          canCancel={canCancel}
+          orderId={order.id}
+          status={fulfillmentStatus}
+        />
+        {canManage && (
+          <div className="merchant-order-delivery-details">
+            <h3>Delivery information</h3>
+            <dl>
+              <div><dt>Recipient</dt><dd>{order.deliveryName}</dd></div>
+              <div><dt>Phone</dt><dd><a href={`tel:${order.deliveryPhone}`}>{order.deliveryPhone}</a></dd></div>
+              {order.fulfillmentMethod === "delivery" ? (
+                <div><dt>Address</dt><dd>{order.deliveryAddress}</dd></div>
+              ) : (
+                <div><dt>Pickup location</dt><dd>{order.pickupLocation ?? "To be confirmed"}</dd></div>
+              )}
+            </dl>
+            {!canCancel && fulfillmentStatus === "pending" && order.status === "pending" && (
+              <p className="merchant-list-note">
+                Cancellation is unavailable while a payment receipt is pending review or approved. If no receipt is pending, contact support.
+              </p>
+            )}
+          </div>
+        )}
+      </section>}
+      {fulfillment && (fulfillment.carrier || fulfillment.notes) && (
+        <section className="merchant-panel merchant-dashboard-section">
+          <div className="merchant-panel-heading">
+            <div>
+              <h2>Shipment tracking</h2>
+              <p>Current delivery details for your shop&apos;s items.</p>
+            </div>
+          </div>
+          <dl>
+            {fulfillment.carrier && <div><dt>Carrier</dt><dd>{fulfillment.carrier}</dd></div>}
+            {fulfillment.trackingNumber && <div><dt>Tracking number</dt><dd><code>{fulfillment.trackingNumber}</code></dd></div>}
+            {fulfillment.shippedAt && <div><dt>Shipped</dt><dd>{dateFormat.format(fulfillment.shippedAt)} UTC</dd></div>}
+            {fulfillment.deliveredAt && <div><dt>Delivered</dt><dd>{dateFormat.format(fulfillment.deliveredAt)} UTC</dd></div>}
+            {fulfillment.notes && <div><dt>Update</dt><dd>{fulfillment.notes}</dd></div>}
+          </dl>
+        </section>
+      )}
+      {fulfillment && (
+        <section className="merchant-panel merchant-dashboard-section">
+          <div className="merchant-panel-heading">
+            <div>
+              <h2>Order timeline</h2>
+              <p>Fulfillment updates for your shop&apos;s items.</p>
+            </div>
+          </div>
+          {fulfillment.events.length ? (
+            <ol className="merchant-order-timeline">
+              {fulfillment.events.map((event) => (
+                <li key={event.id}>
+                  <span className="merchant-order-timeline-dot" aria-hidden="true" />
+                  <div>
+                    <strong>
+                      {event.eventType === "existing_status_imported"
+                        ? "Current status at timeline launch"
+                        : event.eventType.replace(/_/g, " ")}
+                    </strong>
+                    <span>
+                      {dateFormat.format(event.createdAt)} UTC
+                      {" · "}
+                      {event.actor?.name ?? "System"}
+                    </span>
+                    {event.note && <p>{event.note}</p>}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="merchant-list-note">
+              No fulfillment history is available for this order yet.
+            </p>
+          )}
+        </section>
+      )}
       <section className="merchant-panel merchant-dashboard-section">
         <div className="merchant-panel-heading">
           <div>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Building2, CreditCard, Smartphone } from "lucide-react";
+import { Building2, CreditCard, Eye, Smartphone } from "lucide-react";
+import Link from "next/link";
 import { PaymentAccountType } from "@prisma/client";
 import SuperAdminPaymentAccountForm from "@/components/super-admin/payment-account-form";
 import SuperAdminPaymentAccountStatusAction from "@/components/super-admin/payment-account-status-action";
@@ -106,6 +107,7 @@ async function SuperAdminPaymentAccountsContent({
                   <th scope="col">Currency</th>
                   <th scope="col">Status</th>
                   <th scope="col">Added</th>
+                  <th scope="col">View</th>
                   <th scope="col">Action</th>
                 </tr>
               </thead>
@@ -133,6 +135,15 @@ async function SuperAdminPaymentAccountsContent({
                         </span>
                       </td>
                       <td>{dateFormat.format(account.createdAt)}</td>
+                      <td>
+                        <Link
+                          aria-label={`View ${account.type === "bank" ? "bank" : "mobile money"} account ${account.provider}`}
+                          className="super-admin-view-action"
+                          href={`/super-admin/payments/bank-accounts/${encodeURIComponent(account.id)}`}
+                        >
+                          <Eye aria-hidden="true" size={15} /> View
+                        </Link>
+                      </td>
                       <td>
                         <SuperAdminPaymentAccountStatusAction
                           id={account.id}

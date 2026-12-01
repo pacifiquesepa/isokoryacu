@@ -21,6 +21,35 @@ import {
   hashEmailOtp,
   sendEmailOtp,
 } from "@/lib/security-email-otp";
+import {
+  createAuditChanges,
+  findMerchantWorkspaceId,
+  recordMerchantActivityAudit,
+} from "@/lib/data-access/merchant-activity-audit";
+
+async function recordTwoFactorActivity(
+  transaction: Parameters<typeof recordMerchantActivityAudit>[0],
+  userId: string,
+  action: string,
+  changedFields: string[],
+  before?: object,
+  after?: object,
+) {
+  await recordMerchantActivityAudit(transaction, {
+    merchantId: await findMerchantWorkspaceId(transaction, userId),
+    actorId: userId,
+    entityType: "security",
+    entityId: userId,
+    entityLabel: "Two-factor authentication",
+    action,
+    details: {
+      changedFields,
+      ...(before && after
+        ? { changes: createAuditChanges(before, after, changedFields) }
+        : {}),
+    },
+  });
+}
 
 export async function GET() {
   try {
@@ -62,9 +91,19 @@ export async function POST(request: Request) {
 
     if (body.data.action === "setup") {
       const secret = createTotpSecret();
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { twoFactorPendingSecret: encryptTotpSecret(secret) },
+      await prisma.$transaction(async (transaction) => {
+        await transaction.user.update({
+          where: { id: user.id },
+          data: { twoFactorPendingSecret: encryptTotpSecret(secret) },
+        });
+        await recordTwoFactorActivity(
+          transaction,
+          user.id,
+          "two_factor_setup_started",
+          ["authenticator"],
+          { authenticator: "not configured" },
+          { authenticator: "setup pending" },
+        );
       });
       const label = encodeURIComponent(`ILPhotoX Shop:${user.email}`);
       const issuer = encodeURIComponent("ILPhotoX Shop");
@@ -92,44 +131,71 @@ export async function POST(request: Request) {
     if (!account) return Response.json({ error: "Account not found" }, { status: 404 });
 
     if (body.data.action === "configure") {
-      if (!(await bcrypt.compare(body.data.password, account.passwordHash))) {
+      const configuration = body.data;
+      if (!(await bcrypt.compare(configuration.password, account.passwordHash))) {
         return Response.json({ error: "Password is incorrect" }, { status: 422 });
       }
-      if (body.data.authenticator && !account.twoFactorSecret) {
+      if (configuration.authenticator && !account.twoFactorSecret) {
         return Response.json(
           { error: "Scan and verify the authenticator QR code first" },
           { status: 409 },
         );
       }
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          emailTwoFactorEnabled: body.data.email,
-          ...(body.data.authenticator
-            ? {}
-            : { twoFactorEnabled: false, twoFactorSecret: null, twoFactorPendingSecret: null }),
-          ...(!body.data.email
-            ? { emailTwoFactorPendingCodeHash: null, emailTwoFactorPendingExpiresAt: null }
-            : {}),
-        },
+      await prisma.$transaction(async (transaction) => {
+        await transaction.user.update({
+          where: { id: user.id },
+          data: {
+            emailTwoFactorEnabled: configuration.email,
+            ...(configuration.authenticator
+              ? {}
+              : { twoFactorEnabled: false, twoFactorSecret: null, twoFactorPendingSecret: null }),
+            ...(!configuration.email
+              ? { emailTwoFactorPendingCodeHash: null, emailTwoFactorPendingExpiresAt: null }
+              : {}),
+          },
+        });
+        await recordTwoFactorActivity(
+          transaction,
+          user.id,
+          "two_factor_configured",
+          ["authenticator", "email"],
+          {
+            authenticator: account.twoFactorEnabled,
+            email: account.emailTwoFactorEnabled,
+          },
+          {
+            authenticator: configuration.authenticator,
+            email: configuration.email,
+          },
+        );
       });
       await revokeUserSecuritySessions(user.id);
       return Response.json({
-        enabled: body.data.authenticator || body.data.email,
-        authenticator: body.data.authenticator,
-        email: body.data.email,
+        enabled: configuration.authenticator || configuration.email,
+        authenticator: configuration.authenticator,
+        email: configuration.email,
         sessionsRevoked: true,
       });
     }
 
     if (body.data.action === "send_email_otp") {
       const otp = createEmailOtp();
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          emailTwoFactorPendingCodeHash: otp.hash,
-          emailTwoFactorPendingExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
-        },
+      await prisma.$transaction(async (transaction) => {
+        await transaction.user.update({
+          where: { id: user.id },
+          data: {
+            emailTwoFactorPendingCodeHash: otp.hash,
+            emailTwoFactorPendingExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+          },
+        });
+        await recordTwoFactorActivity(
+          transaction,
+          user.id,
+          "email_two_factor_code_requested",
+          ["email"],
+          { email: account.emailTwoFactorEnabled ? "enabled" : "disabled" },
+          { email: "verification requested" },
+        );
       });
       await sendEmailOtp(user.email, otp.code);
       return Response.json({ sent: true });
@@ -144,13 +210,23 @@ export async function POST(request: Request) {
       ) {
         return Response.json({ error: "Email verification code is invalid or expired" }, { status: 422 });
       }
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          emailTwoFactorEnabled: true,
-          emailTwoFactorPendingCodeHash: null,
-          emailTwoFactorPendingExpiresAt: null,
-        },
+      await prisma.$transaction(async (transaction) => {
+        await transaction.user.update({
+          where: { id: user.id },
+          data: {
+            emailTwoFactorEnabled: true,
+            emailTwoFactorPendingCodeHash: null,
+            emailTwoFactorPendingExpiresAt: null,
+          },
+        });
+        await recordTwoFactorActivity(
+          transaction,
+          user.id,
+          "email_two_factor_enabled",
+          ["email"],
+          { email: account.emailTwoFactorEnabled },
+          { email: true },
+        );
       });
       return Response.json({ verified: true });
     }
@@ -163,13 +239,23 @@ export async function POST(request: Request) {
       if (!verifyTotp(secret, body.data.code)) {
         return Response.json({ error: "Authenticator code is invalid" }, { status: 422 });
       }
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          twoFactorEnabled: true,
-          twoFactorSecret: account.twoFactorPendingSecret,
-          twoFactorPendingSecret: null,
-        },
+      await prisma.$transaction(async (transaction) => {
+        await transaction.user.update({
+          where: { id: user.id },
+          data: {
+            twoFactorEnabled: true,
+            twoFactorSecret: account.twoFactorPendingSecret,
+            twoFactorPendingSecret: null,
+          },
+        });
+        await recordTwoFactorActivity(
+          transaction,
+          user.id,
+          "authenticator_two_factor_enabled",
+          ["authenticator"],
+          { authenticator: account.twoFactorEnabled },
+          { authenticator: true },
+        );
       });
       return Response.json({ enabled: true });
     }
@@ -182,13 +268,23 @@ export async function POST(request: Request) {
     ) {
       return Response.json({ error: "Password or authenticator code is invalid" }, { status: 422 });
     }
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        twoFactorEnabled: false,
-        twoFactorSecret: null,
-        twoFactorPendingSecret: null,
-      },
+    await prisma.$transaction(async (transaction) => {
+      await transaction.user.update({
+        where: { id: user.id },
+        data: {
+          twoFactorEnabled: false,
+          twoFactorSecret: null,
+          twoFactorPendingSecret: null,
+        },
+      });
+      await recordTwoFactorActivity(
+        transaction,
+        user.id,
+        "authenticator_two_factor_disabled",
+        ["authenticator"],
+        { authenticator: account.twoFactorEnabled },
+        { authenticator: false },
+      );
     });
     await revokeUserSecuritySessions(user.id);
     return Response.json({ enabled: false, sessionsRevoked: true });

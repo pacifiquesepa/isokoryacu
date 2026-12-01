@@ -7,6 +7,7 @@ import { rateLimitResponse } from "@/lib/http/rate-limit-response";
 import { checkCustomerPasswordMutationLimit } from "@/lib/rate-limit";
 import { revokeUserSecuritySessions } from "@/lib/data-access/super-admin-security";
 import { changeCustomerPasswordSchema } from "@/lib/validation/users";
+import { recordMerchantActivityAudit } from "@/lib/data-access/merchant-activity-audit";
 
 export async function PATCH(request: Request) {
   try {
@@ -43,19 +44,33 @@ export async function PATCH(request: Request) {
     }
 
     const nextPasswordHash = await bcrypt.hash(body.data.newPassword, 12);
-    const updated = await prisma.user.updateMany({
-      where: {
-        id: seller.id,
-        role: "seller",
-        passwordHash: account.passwordHash,
-        isActive: true,
-        isSuspended: false,
-        isAnonymized: false,
-      },
-      data: {
-        passwordHash: nextPasswordHash,
-        updatedAt: new Date(),
-      },
+    const updated = await prisma.$transaction(async (transaction) => {
+      const result = await transaction.user.updateMany({
+        where: {
+          id: seller.id,
+          role: "seller",
+          passwordHash: account.passwordHash,
+          isActive: true,
+          isSuspended: false,
+          isAnonymized: false,
+        },
+        data: {
+          passwordHash: nextPasswordHash,
+          updatedAt: new Date(),
+        },
+      });
+      if (result.count === 1) {
+        await recordMerchantActivityAudit(transaction, {
+          merchantId: seller.id,
+          actorId: seller.id,
+          entityType: "security",
+          entityId: seller.id,
+          entityLabel: "Account security",
+          action: "password_changed",
+          details: { changedFields: ["password"] },
+        });
+      }
+      return result;
     });
     if (updated.count !== 1) {
       return Response.json(

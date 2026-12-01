@@ -1,10 +1,23 @@
 import "server-only";
 
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { getServerSession } from "next-auth";
 import type { UserRole } from "@prisma/client";
 import { authOptions } from "@/lib/auth-options";
 import { findUserForSession } from "@/lib/data-access/users";
+import {
+  isMerchantPermission,
+  expandMerchantPermissions,
+  legacyMerchantPermissions,
+  type MerchantPermission,
+} from "@/lib/merchant-permissions";
+
+type LegacyMerchantPermission =
+  | "canManageProducts"
+  | "canManageOrders"
+  | "canManageStaff"
+  | "canManageFinancialProfile";
 
 export class AuthenticationRequiredError extends Error {
   constructor() {
@@ -20,7 +33,18 @@ export class AuthorizationDeniedError extends Error {
   }
 }
 
+export function assertGrantableMerchantPermissions(
+  granted: readonly MerchantPermission[],
+  grantable: readonly MerchantPermission[],
+) {
+  const allowed = new Set(grantable);
+  if (granted.some((permission) => !allowed.has(permission))) {
+    throw new AuthorizationDeniedError();
+  }
+}
+
 export async function getAuthenticatedUser() {
+  await connection();
   const session = await getServerSession(authOptions);
   return session?.user?.id
     ? findUserForSession(session.user.id)
@@ -57,7 +81,16 @@ export async function requireMerchantPageUser(
       select: {
         merchantId: true,
         merchant: {
-          select: { id: true, name: true, email: true, role: true, isSuspended: true, isAnonymized: true },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            isActive: true,
+            archivedAt: true,
+            isSuspended: true,
+            isAnonymized: true,
+          },
         },
       },
       orderBy: { createdAt: "asc" },
@@ -67,6 +100,8 @@ export async function requireMerchantPageUser(
   if (
     !membership ||
     membership.merchant.role !== "seller" ||
+    !membership.merchant.isActive ||
+    membership.merchant.archivedAt ||
     membership.merchant.isSuspended ||
     membership.merchant.isAnonymized
   ) {
@@ -85,13 +120,25 @@ export async function getMerchantWorkspacePermissions(userId: string) {
     select: { role: true, isSuspended: true, isAnonymized: true },
   });
   const membership = await prisma.merchantStaff.findFirst({
-    where: { userId, status: "active" },
+    where: {
+      userId,
+      status: "active",
+      merchant: {
+        role: "seller",
+        isActive: true,
+        archivedAt: null,
+        isSuspended: false,
+        isAnonymized: false,
+      },
+    },
+    orderBy: { createdAt: "asc" },
     select: {
       role: true,
       canManageProducts: true,
       canManageOrders: true,
       canManageStaff: true,
       canManageFinancialProfile: true,
+      customRole: { select: { name: true, permissions: true } },
     },
   });
   if (!membership) {
@@ -103,60 +150,83 @@ export async function getMerchantWorkspacePermissions(userId: string) {
         canManageOrders: true,
         canManageStaff: true,
         canManageFinancialProfile: true,
+        permissions: [
+          "dashboard.view",
+          "shop.manage",
+          "products.view",
+          "products.manage",
+          "inventory.manage",
+          "orders.view",
+          "orders.manage",
+          "customers.view",
+          "finance.view",
+          "finance.manage",
+          "analytics.view",
+          "marketing.manage",
+          "messages.view",
+          "messages.manage",
+          "staff.manage",
+          "audit.view",
+          "profile.manage",
+          "settings.manage",
+          "support.manage",
+        ] satisfies MerchantPermission[],
       };
     }
     return null;
   }
+  const permissions = membership.customRole
+    ? expandMerchantPermissions(membership.customRole.permissions.filter(isMerchantPermission))
+    : legacyMerchantPermissions(membership, membership.role);
   return {
     isOwner: false,
     role: membership.role,
-    canManageProducts: membership.canManageProducts,
-    canManageOrders: membership.canManageOrders,
-    canManageStaff: membership.canManageStaff,
-    canManageFinancialProfile: membership.canManageFinancialProfile,
+    canManageProducts: permissions.includes("products.manage"),
+    canManageOrders: permissions.includes("orders.manage"),
+    canManageStaff: permissions.includes("staff.manage"),
+    canManageFinancialProfile: permissions.includes("finance.manage"),
+    permissions,
+    ...(membership.customRole ? { customRoleName: membership.customRole.name } : {}),
   };
 }
 
 export async function requireMerchantWorkspacePermission(
-  permission:
-    | "canManageProducts"
-    | "canManageOrders"
-    | "canManageStaff"
-    | "canManageFinancialProfile",
+  permission: LegacyMerchantPermission | MerchantPermission,
 ) {
   const user = await requireAuthenticatedUser();
   const permissions = await getMerchantWorkspacePermissions(user.id);
-  if (!permissions || !permissions[permission]) {
+  const allowed = permissions && (
+    permission === "canManageProducts" ||
+    permission === "canManageOrders" ||
+    permission === "canManageStaff" ||
+    permission === "canManageFinancialProfile"
+      ? permissions[permission]
+      : permissions.permissions.includes(permission)
+  );
+  if (!allowed) {
     throw new AuthorizationDeniedError();
   }
   return user;
 }
 
 export async function requireMerchantWorkspaceUser(
-  permission:
-    | "canManageProducts"
-    | "canManageOrders"
-    | "canManageStaff"
-    | "canManageFinancialProfile",
+  permission: LegacyMerchantPermission | MerchantPermission,
 ) {
-  const user = await requireAuthenticatedUser();
+  const user = await requireMerchantWorkspacePermission(permission);
   const { prisma } = await import("@/lib/prisma");
-
   const membership = await prisma.merchantStaff.findFirst({
     where: {
       userId: user.id,
       status: "active",
       merchant: {
         role: "seller",
+        isActive: true,
+        archivedAt: null,
         isSuspended: false,
         isAnonymized: false,
       },
     },
     select: {
-      canManageProducts: true,
-      canManageOrders: true,
-      canManageStaff: true,
-      canManageFinancialProfile: true,
       merchant: {
         select: {
           id: true,
@@ -166,6 +236,7 @@ export async function requireMerchantWorkspaceUser(
         },
       },
     },
+    orderBy: { createdAt: "asc" },
   });
   if (!membership && user.role === "seller") {
     const owner = await prisma.user.findFirst({
@@ -179,14 +250,15 @@ export async function requireMerchantWorkspaceUser(
       },
       select: { id: true, name: true, email: true, role: true },
     });
-    if (owner) return owner;
+    if (owner) return { ...owner, actorId: user.id };
   }
-  if (!membership || !membership[permission]) {
+  if (!membership) {
     throw new AuthorizationDeniedError();
   }
   return {
     ...membership.merchant,
     role: "seller" as const,
+    actorId: user.id,
   };
 }
 

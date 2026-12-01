@@ -15,6 +15,7 @@ type FinancialChangeRow = {
   reviewNote: string | null;
   requestedAt: Date;
   reviewedAt: Date | null;
+  reviewedBy: { name: string; email: string } | null;
   merchant: { id: string; name: string; email: string };
 };
 
@@ -30,9 +31,13 @@ function FinancialChangeRowView({ row }: { row: FinancialChangeRow }) {
     setBusy(true);
     setError("");
     try {
+      const formData = new FormData(form);
       const body = {
         action,
-        reason: String(new FormData(form).get("reason") ?? ""),
+        reason: String(formData.get("reason") ?? ""),
+        password: String(formData.get("password") ?? ""),
+        authenticatorCode:
+          String(formData.get("authenticatorCode") ?? "") || undefined,
       };
       const response = await fetch(
         `/api/super-admin/merchants/financial-change-requests/${encodeURIComponent(row.id)}`,
@@ -65,6 +70,8 @@ function FinancialChangeRowView({ row }: { row: FinancialChangeRow }) {
         {row.status === "pending" ? (
           <form className="super-admin-confirm-actions" ref={formRef}>
             <input aria-label="Rejection reason" maxLength={500} minLength={3} name="reason" placeholder="Reason to reject" />
+            <input aria-label="Confirm account review with password" autoComplete="current-password" maxLength={72} minLength={1} name="password" placeholder="Password confirmation" required type="password" />
+            <input aria-label="Account review authenticator code" autoComplete="one-time-code" inputMode="numeric" maxLength={6} name="authenticatorCode" pattern="[0-9]{6}" placeholder="Authenticator code if enabled" />
             <button className="super-admin-primary-action" disabled={busy} onClick={() => void review("approve")} type="button">
               {busy ? "Saving…" : "Approve and verify"}
             </button>
@@ -73,7 +80,28 @@ function FinancialChangeRowView({ row }: { row: FinancialChangeRow }) {
             </button>
             {error && <span className="super-admin-row-action-error" role="alert">{error}</span>}
           </form>
-        ) : <span className={`super-admin-status is-${row.status}`}>{row.status}{row.reviewNote ? ` · ${row.reviewNote}` : ""}</span>}
+        ) : (
+          <>
+            <span className={`super-admin-status is-${row.status}`}>
+              {row.status}
+              {row.reviewNote ? ` · ${row.reviewNote}` : ""}
+            </span>
+            {row.reviewedAt && (
+              <span className="super-admin-audit-secondary">
+                Reviewed{" "}
+                {new Intl.DateTimeFormat("en-RW", {
+                  dateStyle: "medium",
+                  timeZone: "UTC",
+                }).format(row.reviewedAt)}
+              </span>
+            )}
+            {row.reviewedBy && (
+              <span className="super-admin-audit-secondary">
+                By {row.reviewedBy.name} · {row.reviewedBy.email}
+              </span>
+            )}
+          </>
+        )}
       </td>
     </tr>
   );

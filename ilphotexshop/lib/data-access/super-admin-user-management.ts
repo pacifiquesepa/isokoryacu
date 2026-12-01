@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Prisma, StaffInvitationStatus, UserRole, UserStateAuditAction } from "@prisma/client";
 import { requireSuperAdminPageUser } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
+import { userIdSchema } from "@/lib/validation/users";
 
 export const USER_MANAGEMENT_PAGE_SIZE = 20;
 
@@ -133,6 +134,31 @@ export async function getSuperAdminUserManagement(
     pageSize: USER_MANAGEMENT_PAGE_SIZE,
     summary: { staffCount, inactiveCount, archivedCount },
   };
+}
+
+export async function getSuperAdminStaffInvitationDetail(invitationId: string) {
+  await requireSuperAdminPageUser("/super-admin/users/pending-invitations");
+  const parsedId = userIdSchema.safeParse(invitationId);
+  if (!parsedId.success) return null;
+
+  return prisma.staffInvitation.findUnique({
+    where: { id: parsedId.data },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      status: true,
+      expiresAt: true,
+      acceptedAt: true,
+      cancelledAt: true,
+      createdAt: true,
+      updatedAt: true,
+      invitedBy: { select: { name: true, email: true } },
+      acceptedBy: { select: { name: true, email: true } },
+      customRole: { select: { name: true } },
+    },
+  });
 }
 
 export async function setUserManagementState(

@@ -27,13 +27,14 @@ async function FailedLoginAttemptsContent({
   return (
     <SecurityRecordsPage
       description="Failed credentials, invalid authenticator codes, and blocked sign-in attempts."
-      headers={["Email", "Outcome", "Reason", "IP address", "Device", "Time"]}
+      headers={["Email", "Outcome", "Reason", "IP address", "Device", "Time", "Action"]}
       href="/super-admin/security/failed-login-attempts"
       page={data.page}
       pageCount={Math.max(1, Math.ceil(data.total / data.pageSize))}
       query={query}
       rows={data.rows.map((row) => ({
         id: row.id,
+        viewHref: `/super-admin/security/login-history/${encodeURIComponent(row.id)}`,
         cells: [
           row.email,
           row.outcome,

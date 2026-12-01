@@ -2,6 +2,48 @@ import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { redis, redisKeys } from "@/lib/redis";
+
+const securitySessionTtlSeconds = 8 * 60 * 60;
+
+function logSessionIndexError(error: unknown) {
+  console.error("Could not update the Redis security-session index", {
+    error: error instanceof Error ? error.name : "Unknown Redis error",
+  });
+}
+
+async function cacheSecuritySession(
+  sessionToken: string,
+  status: "active" | "revoked",
+  ttlSeconds: number,
+) {
+  if (!redis || ttlSeconds <= 0) return;
+  try {
+    await redis.set(redisKeys.securitySession(sessionToken), status, {
+      ex: ttlSeconds,
+    });
+  } catch (error) {
+    logSessionIndexError(error);
+  }
+}
+
+export async function markSecuritySessionTokensRevoked(
+  sessionTokens: string[],
+) {
+  if (!redis || sessionTokens.length === 0) return;
+  for (let start = 0; start < sessionTokens.length; start += 25) {
+    const batch = sessionTokens.slice(start, start + 25);
+    await Promise.all(
+      batch.map((sessionToken) =>
+        cacheSecuritySession(
+          sessionToken,
+          "revoked",
+          securitySessionTtlSeconds,
+        ),
+      ),
+    );
+  }
+}
 
 export class SecurityDeviceBlockedError extends Error {
   constructor() {
@@ -107,6 +149,7 @@ export async function createSecuritySession(input: {
   });
   if (device.blocked) throw new SecurityDeviceBlockedError();
 
+  const expiresAt = new Date(Date.now() + securitySessionTtlSeconds * 1000);
   await prisma.securitySession.create({
     data: {
       id: randomUUID(),
@@ -115,9 +158,14 @@ export async function createSecuritySession(input: {
       ipAddress: input.ipAddress,
       userAgent: input.userAgent?.slice(0, 500),
       deviceName: parseUserAgent(input.userAgent),
-      expiresAt: new Date(Date.now() + 8 * 60 * 60 * 1000),
+      expiresAt,
     },
   });
+  await cacheSecuritySession(
+    sessionToken,
+    "active",
+    Math.ceil((expiresAt.getTime() - Date.now()) / 1000),
+  );
   return sessionToken;
 }
 
@@ -142,6 +190,13 @@ export async function isSecuritySessionValid(
     session.isRevoked ||
     session.expiresAt <= now
   ) {
+    if (session?.userId === userId && session.isRevoked) {
+      await cacheSecuritySession(
+        sessionToken,
+        "revoked",
+        securitySessionTtlSeconds,
+      );
+    }
     return false;
   }
   if (session.lastSeenAt.getTime() < now.getTime() - 5 * 60 * 1000) {
@@ -150,12 +205,30 @@ export async function isSecuritySessionValid(
       data: { lastSeenAt: now },
     });
   }
+  if (redis) {
+    try {
+      const status = await redis.get<string>(
+        redisKeys.securitySession(sessionToken),
+      );
+      if (status !== "active") {
+        const ttlSeconds = Math.ceil(
+          (session.expiresAt.getTime() - now.getTime()) / 1000,
+        );
+        await cacheSecuritySession(sessionToken, "active", ttlSeconds);
+      }
+    } catch (error) {
+      logSessionIndexError(error);
+    }
+  }
   return true;
 }
 
 export async function revokeSecuritySessionByToken(sessionToken: string) {
-  await prisma.securitySession.updateMany({
+  const result = await prisma.securitySession.updateMany({
     where: { sessionToken, isRevoked: false },
     data: { isRevoked: true, revokedAt: new Date() },
   });
+  if (result.count > 0) {
+    await markSecuritySessionTokensRevoked([sessionToken]);
+  }
 }

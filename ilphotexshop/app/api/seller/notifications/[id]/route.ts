@@ -8,7 +8,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const merchant = await requireMerchantWorkspaceUser("canManageProducts");
+    const merchant = await requireMerchantWorkspaceUser("messages.view");
     const { id } = await context.params;
     const parsedId = z.string().trim().min(1).max(100).safeParse(id);
     if (!parsedId.success) {

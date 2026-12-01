@@ -8,8 +8,8 @@ import {
   InvalidProductSubcategoryError,
 } from "@/lib/data-access/products";
 import {
+  requireAuthenticatedUser,
   requireMerchantWorkspaceUser,
-  requireUserRole,
 } from "@/lib/authorization";
 import { apiErrorResponse } from "@/lib/http/api-error-response";
 import { parseJsonRequest } from "@/lib/http/parse-json-request";
@@ -33,7 +33,11 @@ import {
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   try {
-    const user = await requireUserRole(["seller", "admin", "super_admin"]);
+    const authenticated = await requireAuthenticatedUser();
+    const user =
+      authenticated.role === "admin" || authenticated.role === "super_admin"
+        ? authenticated
+        : await requireMerchantWorkspaceUser("products.view");
     const query = listProductsQuerySchema.safeParse(
       Object.fromEntries(requestUrl.searchParams.entries()),
     );
@@ -67,7 +71,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const seller = await requireMerchantWorkspaceUser("canManageProducts");
+    const seller = await requireMerchantWorkspaceUser("products.manage");
     const limit = await checkProductMutationLimit(seller.id);
     if (!limit.allowed) {
       return rateLimitResponse(limit, "product write");

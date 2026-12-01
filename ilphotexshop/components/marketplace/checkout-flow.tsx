@@ -30,6 +30,11 @@ import type { Product } from "@/data/products";
 import LanguageSelector from "@/components/marketplace/language-selector";
 import { checkoutMessage } from "@/lib/checkout-i18n";
 import {
+  getCartAnalyticsSessionId,
+  recordCartEvent,
+  resetCartAnalyticsSessionId,
+} from "@/lib/marketplace-cart-analytics";
+import {
   getMarketplaceLanguageSnapshot,
   getServerMarketplaceLanguageSnapshot,
   setMarketplaceLanguage,
@@ -61,16 +66,37 @@ type DeliverySettings = {
   etaInternational: string;
 };
 
+type SupportSettings = {
+  supportPhone: string;
+  supportEmail: string;
+  whatsappNumber: string;
+  liveChatEnabled: boolean;
+  supportHours: string;
+  helpCenterUrl: string;
+};
+
+type TaxSettings = {
+  taxEnabled: boolean;
+  taxName: string;
+  taxRegistrationNumber: string;
+  taxRateBasisPoints: number;
+  taxInclusivePricing: boolean;
+};
+
 export default function CheckoutFlow({
   accounts,
   customerName,
   userRole,
   deliverySettings,
+  supportSettings,
+  taxSettings,
 }: {
   accounts: PaymentAccount[];
   customerName: string;
   userRole: UserRole | null;
   deliverySettings: DeliverySettings;
+  supportSettings: SupportSettings;
+  taxSettings: TaxSettings;
 }) {
   const [items, setItems] = useState<CheckoutItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -177,7 +203,22 @@ export default function CheckoutFlow({
   );
   const deliveryFee =
     fulfillment === "delivery" ? deliverySettings.deliveryFeeRwf : 0;
-  const total = subtotal + deliveryFee;
+  const taxAmount =
+    taxSettings.taxEnabled && taxSettings.taxRateBasisPoints > 0
+      ? taxSettings.taxInclusivePricing
+        ? Math.round(
+            subtotal -
+              subtotal /
+                (1 + taxSettings.taxRateBasisPoints / 10_000),
+          )
+        : Math.round(
+            (subtotal * taxSettings.taxRateBasisPoints) / 10_000,
+          )
+      : 0;
+  const total =
+    subtotal +
+    deliveryFee +
+    (taxSettings.taxInclusivePricing ? 0 : taxAmount);
   const estimatedDelivery =
     deliveryZone === "kigali"
       ? deliverySettings.etaKigali
@@ -224,6 +265,10 @@ export default function CheckoutFlow({
   }
 
   function changeQuantity(productId: string, change: number) {
+    const existing = items.find((item) => item.product.id === productId);
+    if (existing && change < 0 && existing.quantity + change <= 0) {
+      recordCartEvent(productId, "cart_remove");
+    }
     setItems((current) =>
       current
         .map((item) =>
@@ -243,6 +288,7 @@ export default function CheckoutFlow({
   }
 
   function removeItem(productId: string) {
+    recordCartEvent(productId, "cart_remove");
     setItems((current) =>
       current.filter((item) => item.product.id !== productId),
     );
@@ -317,7 +363,9 @@ export default function CheckoutFlow({
     const longitude = addressInput?.dataset.longitude
       ? Number(addressInput.dataset.longitude)
       : undefined;
+    const cartSessionId = getCartAnalyticsSessionId();
     const orderInput = {
+      ...(cartSessionId ? { cartSessionId } : {}),
       items: items.map((item) => ({
         productId: item.product.id,
         quantity: item.quantity,
@@ -339,7 +387,7 @@ export default function CheckoutFlow({
       deliveryLatitude: latitude,
       deliveryLongitude: longitude,
       notifyByEmail: formData.get("notifyByEmail") === "on",
-      notifyByWhatsapp: formData.get("notifyByWhatsapp") === "on",
+      notifyByWhatsapp: false,
       notificationLanguage: language,
     };
     const fingerprint = JSON.stringify(orderInput);
@@ -392,6 +440,7 @@ export default function CheckoutFlow({
       } catch (caught) {
         console.error("Could not clear the saved cart after order creation", caught);
       }
+      resetCartAnalyticsSessionId();
       setItems([]);
 
       if (paymentChoice === "receipt") {
@@ -494,14 +543,16 @@ export default function CheckoutFlow({
           </div>
         )}
         <div className="checkout-contact-actions">
-          <a href="tel:0788390989"><Phone size={17} /> {t("callSupport")}</a>
-          <a
-            href="https://wa.me/250736494012"
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            <MessageCircle size={17} /> {t("whatsappSupport")}
-          </a>
+          <a href={`tel:${supportSettings.supportPhone}`}><Phone size={17} /> {t("callSupport")}</a>
+          {supportSettings.liveChatEnabled && (
+            <a
+              href={`https://wa.me/${supportSettings.whatsappNumber.replace(/[^\d]/g, "")}`}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              <MessageCircle size={17} /> {t("whatsappSupport")}
+            </a>
+          )}
           <Link href={`/orders/${encodeURIComponent(orderId)}`}>
             {t("viewOrder")}
           </Link>
@@ -865,10 +916,6 @@ export default function CheckoutFlow({
                   <input name="notifyByEmail" type="checkbox" />
                   <span>{t("emailUpdates")}</span>
                 </label>
-                <label>
-                  <input name="notifyByWhatsapp" type="checkbox" />
-                  <span>{t("whatsappUpdates")}</span>
-                </label>
               </section>
             </>
           )}
@@ -956,6 +1003,12 @@ export default function CheckoutFlow({
             <span>{t("deliveryFee")}</span>
             <strong>{deliveryFee ? formatMoney(deliveryFee) : t("free")}</strong>
           </div>
+          {taxSettings.taxEnabled && taxAmount > 0 && (
+            <div className="checkout-summary-total">
+              <span>{taxSettings.taxName}</span>
+              <strong>{formatMoney(taxAmount)}</strong>
+            </div>
+          )}
           {fulfillment === "delivery" && (
             <div className="checkout-summary-total">
               <span>{t("estimatedDelivery")}</span>
@@ -967,8 +1020,8 @@ export default function CheckoutFlow({
             <strong>{formatMoney(total)}</strong>
           </div>
           <div className="checkout-call-actions">
-            <a href="tel:0788390989"><Phone size={16} /> {t("callSupport")}</a>
-            <a href="tel:0788390989"><Truck size={16} /> {t("delivery")}</a>
+            <a href={`tel:${supportSettings.supportPhone}`}><Phone size={16} /> {t("callSupport")}</a>
+            <a href={`tel:${supportSettings.supportPhone}`}><Truck size={16} /> {t("delivery")}</a>
           </div>
         </aside>
       </div>

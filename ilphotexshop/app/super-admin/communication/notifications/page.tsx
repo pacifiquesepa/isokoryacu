@@ -48,6 +48,19 @@ export default async function SuperAdminNotificationActivityPage() {
     (sum, announcement) => sum + announcement.dismissalCount,
     0,
   );
+  const pendingOrderNotifications = orderNotifications.filter(
+    (notification) =>
+      notification.status === "pending" ||
+      notification.status === "processing",
+  ).length;
+  const failedOrderNotifications = orderNotifications.filter(
+    (notification) =>
+      notification.status === "failed" ||
+      notification.status === "unavailable",
+  ).length;
+  const sentOrderNotifications = orderNotifications.filter(
+    (notification) => notification.status === "sent",
+  ).length;
 
   return (
     <div className="super-admin-records-page">
@@ -61,9 +74,9 @@ export default async function SuperAdminNotificationActivityPage() {
       </div>
 
       <div className="super-admin-data-note" role="note">
-        Order emails use SMTP. WhatsApp updates are sent by the WhatsApp Web worker.
-        Failed or unconfigured deliveries can be retried here after configuration
-        is complete.
+        PostgreSQL stores the durable email outbox, and Vercel Queues triggers
+        email delivery. Failed or unconfigured email deliveries can be retried
+        here after configuration is complete. WhatsApp delivery is disabled.
       </div>
 
       <section aria-label="Notification activity summary" className="super-admin-records-summary">
@@ -82,6 +95,18 @@ export default async function SuperAdminNotificationActivityPage() {
         <article className="super-admin-summary-card">
           <span>User dismissals</span>
           <strong>{dismissalCount}</strong>
+        </article>
+        <article className="super-admin-summary-card is-pending">
+          <span>Order deliveries pending</span>
+          <strong>{pendingOrderNotifications}</strong>
+        </article>
+        <article className="super-admin-summary-card is-rejected">
+          <span>Order deliveries failed/unavailable</span>
+          <strong>{failedOrderNotifications}</strong>
+        </article>
+        <article className="super-admin-summary-card is-approved">
+          <span>Order deliveries sent</span>
+          <strong>{sentOrderNotifications}</strong>
         </article>
       </section>
 
@@ -124,6 +149,9 @@ export default async function SuperAdminNotificationActivityPage() {
                             ? `${announcement.recipientCount} selected accounts`
                             : "Audience evaluated for each signed-in user"}
                         </span>
+                        <Link href={`/super-admin/communication/announcements/${encodeURIComponent(announcement.id)}`}>
+                          View record
+                        </Link>
                       </td>
                       <td>{audienceLabels[announcement.audience]}</td>
                       <td>{priorityLabels[announcement.priority]}</td>
@@ -199,7 +227,10 @@ export default async function SuperAdminNotificationActivityPage() {
                     <td>{notification.status}</td>
                     <td>{dateFormat.format(notification.createdAt)}</td>
                     <td>
-                      {notification.channel !== "in_app" &&
+                      <Link href={`/super-admin/communication/notifications/${encodeURIComponent(notification.id)}`}>
+                        View
+                      </Link>
+                      {notification.channel === "email" &&
                       (notification.status === "failed" ||
                         notification.status === "unavailable") ? (
                         <OrderNotificationRetryAction id={notification.id} />

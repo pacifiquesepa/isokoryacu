@@ -1,14 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MessageCircleWarning } from "lucide-react";
-import { requireMerchantWorkspacePermission, requireMerchantPageUser } from "@/lib/authorization";
+import {
+  getMerchantWorkspacePermissions,
+  requireMerchantWorkspacePermission,
+  requireMerchantPageUser,
+} from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
+import MerchantDisputeActions from "@/components/merchant/dispute-actions";
 
 export const metadata: Metadata = { title: "Order Disputes | Merchant portal" };
 const dateFormat = new Intl.DateTimeFormat("en-RW", { dateStyle: "medium", timeZone: "UTC" });
 
 export default async function MerchantDisputesPage() {
-  await requireMerchantWorkspacePermission("canManageOrders");
+  const actor = await requireMerchantWorkspacePermission("orders.view");
+  const permissions = await getMerchantWorkspacePermissions(actor.id);
+  const canManage = Boolean(permissions?.isOwner || permissions?.permissions.includes("orders.manage"));
   const merchant = await requireMerchantPageUser();
   const disputes = await prisma.orderDispute.findMany({
     where: { order: { items: { some: { sellerId: merchant.id } } } },
@@ -43,7 +50,12 @@ export default async function MerchantDisputesPage() {
                     <td>{dispute.resolution ?? "—"}</td>
                     <td><span className={`merchant-status is-${dispute.status}`}>{dispute.status}</span></td>
                     <td>{dateFormat.format(dispute.createdAt)}</td>
-                    <td><Link className="merchant-table-action" href={`/merchant/orders/${encodeURIComponent(dispute.orderId)}`}>View</Link></td>
+                    <td>
+                      <div className="merchant-resolution-actions">
+                        {canManage && <MerchantDisputeActions disputeId={dispute.id} status={dispute.status} />}
+                        <Link className="merchant-table-action" href={`/merchant/orders/${encodeURIComponent(dispute.orderId)}`}>View</Link>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

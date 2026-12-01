@@ -37,8 +37,15 @@ function MerchantPayoutQueueRow({ payout }: { payout: PayoutRow }) {
           ? {
               action,
               transactionReference: String(data.get("reference") ?? ""),
+              password: String(data.get("password") ?? ""),
+              authenticatorCode: String(data.get("authenticatorCode") ?? "") || undefined,
             }
-          : { action, reason: String(data.get("reason") ?? "") };
+          : {
+              action,
+              reason: String(data.get("reason") ?? ""),
+              password: String(data.get("password") ?? ""),
+              authenticatorCode: String(data.get("authenticatorCode") ?? "") || undefined,
+            };
       const response = await fetch(
         `/api/super-admin/payments/merchant-payouts/${encodeURIComponent(payout.id)}`,
         {
@@ -79,6 +86,8 @@ function MerchantPayoutQueueRow({ payout }: { payout: PayoutRow }) {
               {busy ? "Saving…" : "Mark paid"}
             </button>
             <input aria-label="Payout rejection reason" maxLength={500} minLength={3} name="reason" placeholder="Reason to reject" />
+            <input aria-label="Confirm payout with password" autoComplete="current-password" maxLength={72} minLength={1} name="password" placeholder="Password confirmation" required type="password" />
+            <input aria-label="Payout authenticator code" autoComplete="one-time-code" inputMode="numeric" maxLength={6} name="authenticatorCode" pattern="[0-9]{6}" placeholder="Authenticator code if enabled" />
             <button className="super-admin-row-action" disabled={busy} onClick={() => void process("reject")} type="button">
               Reject
             </button>

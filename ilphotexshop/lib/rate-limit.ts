@@ -2,12 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
-
-const isConfigured =
-  Boolean(process.env.UPSTASH_REDIS_REST_URL) &&
-  Boolean(process.env.UPSTASH_REDIS_REST_TOKEN);
-const redis = isConfigured ? Redis.fromEnv() : null;
+import { redis } from "@/lib/redis";
 
 type Window = `${number} ${"s" | "m" | "h" | "d"}`;
 
@@ -55,6 +50,11 @@ const customerPasswordMutationLimiter = createLimiter(
 );
 const orderReadLimiter = createLimiter(60, "1 m", "ilphotox:orders:read");
 const orderWriteLimiter = createLimiter(10, "1 h", "ilphotox:orders:write");
+const merchantConversationWriteLimiter = createLimiter(
+  10,
+  "1 h",
+  "ilphotox:merchant-conversations:write",
+);
 const adminOrderWriteLimiter = createLimiter(30, "1 m", "ilphotox:orders:admin");
 const userRoleWriteLimiter = createLimiter(10, "1 m", "ilphotox:users:role");
 const userStateWriteLimiter = createLimiter(
@@ -99,6 +99,11 @@ const paymentProofReviewLimiter = createLimiter(
   "1 m",
   "ilphotox:super-admin:payment-proof-review",
 );
+const superAdminGeocodingLimiter = createLimiter(
+  10,
+  "1 m",
+  "ilphotox:super-admin:geocoding",
+);
 const superAdminAnnouncementMutationLimiter = createLimiter(
   10,
   "1 h",
@@ -117,7 +122,12 @@ const supportTicketSubmitLimiter = createLimiter(
 
 export type RateLimitResult =
   | { allowed: true; remaining: number; reset: number }
-  | { allowed: false; remaining: number; reset: number; reason?: "unconfigured" };
+  | {
+      allowed: false;
+      remaining: number;
+      reset: number;
+      reason?: "unconfigured" | "unavailable";
+    };
 
 export async function checkRedisHealth() {
   if (!redis) return { status: "not-configured" as const, latency: null };
@@ -152,12 +162,22 @@ async function checkLimit(
     return { allowed: true, remaining: 60, reset: Date.now() + 60_000 };
   }
 
-  const result = await limiter.limit(identifier);
-  return {
-    allowed: result.success,
-    remaining: result.remaining,
-    reset: result.reset,
-  };
+  try {
+    const result = await limiter.limit(identifier);
+    return {
+      allowed: result.success,
+      remaining: result.remaining,
+      reset: result.reset,
+    };
+  } catch (error) {
+    console.error("Redis rate limit check failed", error);
+    return {
+      allowed: false,
+      remaining: 0,
+      reset: Date.now() + 60_000,
+      reason: "unavailable",
+    };
+  }
 }
 
 export async function checkProductListingLimit(
@@ -177,11 +197,13 @@ export async function checkLoginRateLimit(
   const emailIpKey = createHash("sha256")
     .update(`${ipAddress}\0${email}`)
     .digest("hex");
-  const pairResult = await loginPairLimiter.limit(emailIpKey);
+  const pairResult = await checkLimit(loginPairLimiter, emailIpKey);
+  if (!pairResult.allowed && pairResult.reason) return pairResult;
   const ipResult = ipAddress === "unknown"
     ? null
-    : await loginIpLimiter.limit(ipAddress);
-  const allowed = pairResult.success && (ipResult?.success ?? true);
+    : await checkLimit(loginIpLimiter, ipAddress);
+  if (ipResult && !ipResult.allowed && ipResult.reason) return ipResult;
+  const allowed = pairResult.allowed && (ipResult?.allowed ?? true);
 
   return {
     allowed,
@@ -248,6 +270,12 @@ export async function checkOrderWriteLimit(
   userId: string,
 ): Promise<RateLimitResult> {
   return checkLimit(orderWriteLimiter, userId);
+}
+
+export async function checkMerchantConversationWriteLimit(
+  userId: string,
+): Promise<RateLimitResult> {
+  return checkLimit(merchantConversationWriteLimiter, userId);
 }
 
 export async function checkAdminOrderWriteLimit(
@@ -320,6 +348,12 @@ export async function checkPaymentProofReviewLimit(
   userId: string,
 ): Promise<RateLimitResult> {
   return checkLimit(paymentProofReviewLimiter, userId);
+}
+
+export async function checkSuperAdminGeocodingLimit(
+  userId: string,
+): Promise<RateLimitResult> {
+  return checkLimit(superAdminGeocodingLimiter, userId);
 }
 
 export async function checkSuperAdminAnnouncementMutationLimit(

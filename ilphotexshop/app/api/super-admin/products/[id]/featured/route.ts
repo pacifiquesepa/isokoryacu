@@ -34,6 +34,7 @@ export async function PATCH(
     const updated = await setSuperAdminProductFeaturedState(
       parsedId.data,
       body.data.isFeatured,
+      admin.id,
     );
     if (!updated) {
       return Response.json({ error: "Product not found" }, { status: 404 });

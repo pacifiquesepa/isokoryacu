@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { getSuperAdminSecurityPolicies } from "@/lib/data-access/super-admin-security-policies";
 
 export const metadata = {
   title: "Password & Access Policies | ILPhotoX Shop",
@@ -16,16 +16,7 @@ export default function SecurityPoliciesPage() {
 }
 
 async function SecurityPoliciesContent() {
-  await requireSuperAdminPageUser("/super-admin/security/password-access-policies");
-  const policies = [
-    { name: "Minimum password length", value: "12 characters", source: "Enforced on account registration and password change" },
-    { name: "Password maximum", value: "72 bytes", source: "Enforced by credential validation and bcrypt limits" },
-    { name: "Session lifetime", value: "8 hours", source: "Enforced by NextAuth and the revocable session registry" },
-    { name: "Login rate limits", value: "15 attempts per IP and 5 per email/IP pair per 15 minutes", source: "Requires configured Upstash Redis in production; sign-in fails closed if unavailable" },
-    { name: "Inactive / suspended / archived accounts", value: "Sign-in denied", source: "Enforced during credentials authentication and session checks" },
-    { name: "Authenticator app", value: "Optional per account", source: "Encrypted TOTP secrets; configure SECURITY_TOTP_ENCRYPTION_KEY before enrollment" },
-    { name: "IP header trust", value: process.env.AUTH_TRUST_PROXY_HEADERS === "true" ? "Trusted proxy headers enabled" : "Proxy headers not trusted; IP recorded as unknown", source: "Set AUTH_TRUST_PROXY_HEADERS=true only behind a trusted proxy" },
-  ];
+  const policies = await getSuperAdminSecurityPolicies();
 
   return (
     <div className="super-admin-records-page">
@@ -43,9 +34,21 @@ async function SecurityPoliciesContent() {
       <section className="super-admin-panel super-admin-audit-panel">
         <div className="super-admin-records-table-wrap">
           <table className="super-admin-records-table">
-            <thead><tr><th scope="col">Policy</th><th scope="col">Effective value</th><th scope="col">Enforcement</th></tr></thead>
+            <thead><tr><th scope="col">Policy</th><th scope="col">Effective value</th><th scope="col">Enforcement</th><th scope="col">Action</th></tr></thead>
             <tbody>{policies.map((policy) => (
-              <tr key={policy.name}><td><strong>{policy.name}</strong></td><td>{policy.value}</td><td>{policy.source}</td></tr>
+              <tr key={policy.id}>
+                <td><strong>{policy.name}</strong></td>
+                <td>{policy.value}</td>
+                <td>{policy.source}</td>
+                <td>
+                  <Link
+                    className="super-admin-row-action"
+                    href={`/super-admin/security/password-access-policies/${encodeURIComponent(policy.id)}`}
+                  >
+                    View
+                  </Link>
+                </td>
+              </tr>
             ))}</tbody>
           </table>
         </div>

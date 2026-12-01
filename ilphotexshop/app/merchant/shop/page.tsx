@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getMerchantShopProfile } from "@/lib/data-access/merchant-shop";
-import { requireMerchantPageUser } from "@/lib/authorization";
+import { requireMerchantPageUser, requireMerchantWorkspacePermission } from "@/lib/authorization";
 import MerchantShopForm from "@/components/merchant/shop-form";
 
 export const metadata: Metadata = {
@@ -18,6 +18,7 @@ export default function MerchantShopPage() {
 
 async function MerchantShopContent() {
   const seller = await requireMerchantPageUser("/merchant/shop");
+  await requireMerchantWorkspacePermission("shop.manage");
   const profile = await getMerchantShopProfile(seller);
 
   return (
@@ -25,12 +26,12 @@ async function MerchantShopContent() {
       <div className="merchant-page-heading">
         <div>
           <div className="merchant-breadcrumb">Workspace / My Shop</div>
-          <h1>My Shop</h1>
-          <p>Manage your public shop information and business hours.</p>
+          <h1>Shop profile</h1>
+          <p>Manage your shop identity, description and customer contact details.</p>
         </div>
       </div>
       <section className="merchant-panel merchant-form-panel merchant-shop-panel">
-        <MerchantShopForm profile={profile} />
+        <MerchantShopForm profile={profile} section="profile" />
       </section>
     </div>
   );

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Package, PackagePlus } from "lucide-react";
 import MerchantProductActions from "@/components/merchant/product-actions";
 import {
+  getMerchantWorkspacePermissions,
   requireMerchantPageUser,
   requireMerchantWorkspacePermission,
 } from "@/lib/authorization";
@@ -34,18 +35,24 @@ export default async function MerchantProductsPage({
 }: {
   searchParams: SearchParams;
 }) {
-  await requireMerchantWorkspacePermission("canManageProducts");
+  const actor = await requireMerchantWorkspacePermission("products.view");
+  const permissions = await getMerchantWorkspacePermissions(actor.id);
   return (
     <Suspense fallback={<div className="merchant-loading">Loading your products…</div>}>
-      <MerchantProductsContent searchParams={searchParams} />
+      <MerchantProductsContent
+        canManage={Boolean(permissions?.isOwner || permissions?.permissions.includes("products.manage"))}
+        searchParams={searchParams}
+      />
     </Suspense>
   );
 }
 
 async function MerchantProductsContent({
   searchParams,
+  canManage,
 }: {
   searchParams: SearchParams;
+  canManage: boolean;
 }) {
   const [seller, params] = await Promise.all([
     requireMerchantPageUser(),
@@ -55,6 +62,7 @@ async function MerchantProductsContent({
   const filter: MerchantProductFilter =
     statusValue === "published" ||
     statusValue === "unpublished" ||
+    statusValue === "out-of-stock" ||
     statusValue === "draft" ||
     statusValue === "pending" ||
     statusValue === "scheduled" ||
@@ -104,6 +112,7 @@ async function MerchantProductsContent({
     all: { title: "My products", description: "Manage your listings, stock, and storefront visibility." },
     published: { title: "Published Products", description: "Listings visible in the marketplace storefront." },
     unpublished: { title: "Unpublished Products", description: "Listings hidden or awaiting publication." },
+    "out-of-stock": { title: "Out of Stock", description: "Active listings that need to be restocked." },
     draft: { title: "Draft Products", description: "Listings saved but not submitted for publication." },
     pending: { title: "Pending Approval", description: "Listings awaiting Super Admin moderation." },
     scheduled: { title: "Scheduled Products", description: "Listings with a future publication date." },
@@ -122,9 +131,9 @@ async function MerchantProductsContent({
           <h1>{statusView.title}</h1>
           <p>{statusView.description}</p>
         </div>
-        <Link className="merchant-primary-action" href="/merchant/products/new">
+        {canManage && <Link className="merchant-primary-action" href="/merchant/products/new">
           <PackagePlus size={17} /> Add product
-        </Link>
+        </Link>}
       </div>
 
       <section aria-label="Product summary" className="merchant-product-summary">
@@ -171,6 +180,7 @@ async function MerchantProductsContent({
               <select defaultValue={filter === "all" ? "" : filter} name="status">
                 <option value="">All statuses</option>
                 <option value="published">Published</option>
+                <option value="out-of-stock">Out of stock</option>
                 <option value="draft">Draft</option>
                 <option value="pending">Pending review</option>
                 <option value="scheduled">Scheduled</option>
@@ -241,7 +251,12 @@ async function MerchantProductsContent({
                         </div>
                       </td>
                       <td>{product.category}</td>
-                      <td>{numberFormat.format(product.price)} RWF</td>
+                      <td>
+                        {product.minimumPrice !== null &&
+                        product.maximumPrice !== null
+                          ? `Quote only · ${numberFormat.format(product.minimumPrice)}–${numberFormat.format(product.maximumPrice)} RWF`
+                          : `${numberFormat.format(product.price)} RWF`}
+                      </td>
                       <td>{numberFormat.format(product.stockQuantity)}</td>
                       <td>{product.rating.toFixed(1)} ({product.reviewCount})</td>
                       <td>
@@ -264,6 +279,7 @@ async function MerchantProductsContent({
                       </td>
                       <td>                      <MerchantProductActions
                         archived={Boolean(product.archivedAt)}
+                        canManage={canManage}
                         id={product.id}
                       /></td>
                     </tr>

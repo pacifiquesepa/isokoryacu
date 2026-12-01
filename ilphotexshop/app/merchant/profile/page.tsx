@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Mail, Phone, ShieldCheck, UserRound } from "lucide-react";
 import MerchantProfileForm from "@/components/merchant/profile-form";
-import { requireMerchantPageUser } from "@/lib/authorization";
+import { requireMerchantPageUser, requireMerchantWorkspacePermission } from "@/lib/authorization";
 import { getMerchantProfile } from "@/lib/data-access/merchant-dashboard";
 
 export const metadata: Metadata = {
@@ -25,6 +25,7 @@ export default function MerchantProfilePage() {
 }
 
 async function MerchantProfileContent() {
+  await requireMerchantWorkspacePermission("profile.manage");
   const seller = await requireMerchantPageUser();
   const profile = await getMerchantProfile(seller);
 

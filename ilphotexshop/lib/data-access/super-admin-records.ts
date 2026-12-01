@@ -64,7 +64,9 @@ export async function getSuperAdminProductCategoryCounts() {
 
 function getUserFilter(path: string[], search: string) {
   const [section, view] = path;
-  const isSuspended = section === "users" && view === "suspended-users";
+  const isSuspended =
+    (section === "users" && view === "suspended-users") ||
+    (section === "merchants" && view === "suspended-merchants");
   const isInactive = section === "users" && view === "inactive-users";
   const isArchived = section === "users" && view === "archived-users";
   const role =
@@ -221,7 +223,7 @@ export async function getSuperAdminRecordList(
           )
         `
       : Prisma.empty;
-    const [rows, total, totalUsers, totalSellers, totalAdmins, totalCustomers, suspendedSellers] =
+    const [rows, total, totalUsers, totalSellers, totalAdmins, totalCustomers, suspendedUsers, suspendedSellers] =
       await prisma.$transaction([
         prisma.$queryRaw<
           { id: string; name: string; email: string; phone: string | null; role: UserRole; createdAt: Date; isSuspended: boolean; isAnonymized: boolean }[]
@@ -248,12 +250,10 @@ export async function getSuperAdminRecordList(
           where: { role: { in: [UserRole.admin, UserRole.super_admin] } },
         }),
         prisma.user.count({ where: { role: UserRole.customer } }),
-        prisma.$queryRaw<{ count: number }[]>(Prisma.sql`
-          SELECT COUNT(*)::int AS count
-          FROM "User"
-          WHERE "role" = ${UserRole.seller}::"UserRole"
-            AND "isSuspended" = true
-        `),
+        prisma.user.count({ where: { isSuspended: true } }),
+        prisma.user.count({
+          where: { role: UserRole.seller, isSuspended: true },
+        }),
       ]);
 
     return {
@@ -279,7 +279,10 @@ export async function getSuperAdminRecordList(
         { label: "Customers", value: totalCustomers, href: "/super-admin/users/customers" },
         {
           label: "Suspended users",
-          value: suspendedSellers[0]?.count ?? 0,
+          value:
+            path[0] === "merchants"
+              ? suspendedSellers
+              : suspendedUsers,
           href: "/super-admin/users/suspended-users",
         },
       ],
@@ -296,10 +299,11 @@ export async function getSuperAdminRecordList(
         "customers",
         "suspended-users",
       ].includes(path[1])) ||
-    (path[0] === "merchants" && path.length === 1)
+    (path[0] === "merchants" &&
+      [undefined, "suspended-merchants"].includes(path[1]))
   ) {
     const where = getUserFilter(path, search);
-    const [rows, total, totalUsers, totalSellers, totalAdmins, totalCustomers, suspendedSellers] =
+    const [rows, total, totalUsers, totalSellers, totalAdmins, totalCustomers, suspendedUsers] =
       await prisma.$transaction([
         prisma.user.findMany({
           where,
@@ -326,12 +330,7 @@ export async function getSuperAdminRecordList(
           },
         }),
         prisma.user.count({ where: { role: UserRole.customer } }),
-        prisma.$queryRaw<{ count: number }[]>(Prisma.sql`
-          SELECT COUNT(*)::int AS count
-          FROM "User"
-          WHERE "role" = ${UserRole.seller}::"UserRole"
-            AND "isSuspended" = true
-        `),
+        prisma.user.count({ where: { isSuspended: true } }),
       ]);
 
     return {
@@ -357,7 +356,7 @@ export async function getSuperAdminRecordList(
         { label: "Customers", value: totalCustomers, href: "/super-admin/users/customers" },
         {
           label: "Suspended users",
-          value: suspendedSellers[0]?.count ?? 0,
+          value: suspendedUsers,
           href: "/super-admin/users/suspended-users",
         },
       ],

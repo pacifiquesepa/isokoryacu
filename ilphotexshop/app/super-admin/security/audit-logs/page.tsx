@@ -47,7 +47,10 @@ async function SuperAdminAuditLogsContent({
   const sourceValue = Array.isArray(search.source) ? search.source[0] : search.source;
   const query = queryValue?.trim().slice(0, 100) ?? "";
   const source: SuperAdminAuditSource | undefined =
-    sourceValue === "role" || sourceValue === "merchant" || sourceValue === "kyc"
+    sourceValue === "role" ||
+    sourceValue === "merchant" ||
+    sourceValue === "kyc" ||
+    sourceValue === "activity"
       ? sourceValue
       : undefined;
   const data = await getSuperAdminAuditLog(query, source);
@@ -91,6 +94,8 @@ async function SuperAdminAuditLogsContent({
       value: data.kycDecisions,
       href: "/super-admin/security/merchant-kyc",
     },
+    { label: "Product, settings & device activity", value: data.activityEvents },
+    { label: "Merchant staff activity", value: data.staffActivity },
   ];
 
   return (
@@ -99,7 +104,7 @@ async function SuperAdminAuditLogsContent({
         <div>
           <div className="super-admin-breadcrumb">Workspace / Security / All audit logs</div>
           <h1>All audit logs</h1>
-          <p>Combined history of role, merchant-access, and KYC decisions.</p>
+          <p>Combined history of role, merchant-access, KYC, product, settings, and device activity.</p>
         </div>
         <span className="super-admin-audit-access">
           <ShieldCheck aria-hidden="true" size={17} /> Super-admin only
@@ -166,6 +171,7 @@ async function SuperAdminAuditLogsContent({
               <option value="role">User roles</option>
               <option value="merchant">Merchant access</option>
               <option value="kyc">Merchant KYC</option>
+              <option value="activity">Product, settings & devices</option>
             </select>
             <button type="submit">Filter</button>
           </form>
@@ -191,7 +197,9 @@ async function SuperAdminAuditLogsContent({
                       ? `/super-admin/security/audit/${encodeURIComponent(row.id)}`
                       : row.source === "merchant"
                         ? `/super-admin/security/merchant-access/${encodeURIComponent(row.id)}`
-                        : `/super-admin/merchants/kyc/audit/${encodeURIComponent(row.id)}`;
+                        : row.source === "kyc"
+                          ? `/super-admin/merchants/kyc/audit/${encodeURIComponent(row.id)}`
+                          : `/super-admin/security/audit-logs/activity/${encodeURIComponent(row.id)}`;
                   return (
                     <tr key={`${row.source}:${row.id}`}>
                       <td>{row.module}</td>

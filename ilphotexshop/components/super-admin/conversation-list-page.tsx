@@ -15,6 +15,14 @@ export default async function ConversationListPage({
   live?: boolean;
 }) {
   const conversations = await getCommunicationConversations(kind);
+  const openCount = conversations.filter(
+    (conversation) => conversation.status === "open",
+  ).length;
+  const closedCount = conversations.length - openCount;
+  const messageCount = conversations.reduce(
+    (sum, conversation) => sum + conversation._count.messages,
+    0,
+  );
   return (
     <div className="super-admin-records-page">
       <div className="super-admin-records-heading">
@@ -23,6 +31,24 @@ export default async function ConversationListPage({
           <h1>{title}</h1>
           <p>{live ? "Internal real-time-style conversation threads." : `Internal ${kind} communication threads.`}</p>
         </div>
+        <section aria-label={`${title} summary`} className="super-admin-records-summary">
+          <article className="super-admin-summary-card">
+            <span>Total threads</span>
+            <strong>{conversations.length.toLocaleString("en-RW")}</strong>
+          </article>
+          <article className="super-admin-summary-card is-approved">
+            <span>Open</span>
+            <strong>{openCount.toLocaleString("en-RW")}</strong>
+          </article>
+          <article className="super-admin-summary-card">
+            <span>Closed</span>
+            <strong>{closedCount.toLocaleString("en-RW")}</strong>
+          </article>
+          <article className="super-admin-summary-card">
+            <span>Messages</span>
+            <strong>{messageCount.toLocaleString("en-RW")}</strong>
+          </article>
+        </section>
         <MessageSquare size={25} />
       </div>
       <ConversationManager live={live} type={kind} />

@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Bell } from "lucide-react";
-import { requireMerchantPageUser } from "@/lib/authorization";
+import { requireMerchantPageUser, requireMerchantWorkspacePermission } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = { title: "Notifications | Merchant portal" };
 const dateFormat = new Intl.DateTimeFormat("en-RW", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
 
 export default async function MerchantNotificationsPage() {
+  await requireMerchantWorkspacePermission("messages.view");
   const merchant = await requireMerchantPageUser();
   const notifications = await prisma.merchantNotification.findMany({
     where: { merchantId: merchant.id },

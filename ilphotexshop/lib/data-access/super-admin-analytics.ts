@@ -1,16 +1,25 @@
 import "server-only";
 
-import { OrderStatus, Prisma, UserRole } from "@prisma/client";
+import {
+  MerchantKycStatus,
+  OrderStatus,
+  Prisma,
+  RefundStatus,
+  OrderPaymentProofStatus,
+  UserRole,
+} from "@prisma/client";
 import { requireSuperAdminPageUser } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 import {
   getDefaultAnalyticsDateRange,
   type AnalyticsDateRange,
 } from "@/lib/validation/super-admin-analytics";
+import type { GeocodedMapPoint } from "@/lib/geocoding/types";
 
 export type AnalyticsMetric = {
   label: string;
   value: number;
+  displayValue?: string;
   detail: string;
   tone: "blue" | "green" | "yellow" | "red";
   href: string;
@@ -39,6 +48,7 @@ export type SuperAdminAnalyticsReport = {
   activityDescription?: string;
   activityUnit?: string;
   categories?: { label: string; count: number }[];
+  mapLocations?: GeocodedMapPoint[];
 };
 
 type DailyCount = { day: string; count: number };
@@ -556,6 +566,613 @@ async function getCustomerReport(
   };
 }
 
+async function getRevenueReport(
+  title: string,
+  callbackUrl: string,
+  range: AnalyticsDateRange,
+): Promise<SuperAdminAnalyticsReport> {
+  await requireSuperAdminPageUser(callbackUrl);
+
+  const [
+    approvedProofs,
+    cashCollections,
+    approvedTotals,
+    cashTotals,
+    grossTotals,
+    refundTotals,
+    processedRefunds,
+  ] = await prisma.$transaction([
+      prisma.orderPaymentProof.findMany({
+        where: {
+          status: OrderPaymentProofStatus.approved,
+          reviewedAt: { gte: range.start, lt: range.endExclusive },
+        },
+        select: {
+          id: true,
+          amount: true,
+          currency: true,
+          method: true,
+          reviewedAt: true,
+          orderId: true,
+        },
+        orderBy: { reviewedAt: "desc" },
+        take: reportRowLimit,
+      }),
+      prisma.order.findMany({
+        where: {
+          cashCollectedAt: { gte: range.start, lt: range.endExclusive },
+          status: { not: OrderStatus.cancelled },
+        },
+        select: {
+          id: true,
+          subtotal: true,
+          currency: true,
+          cashCollectedAt: true,
+          cashCollectionReference: true,
+          customer: { select: { name: true, email: true } },
+        },
+        orderBy: { cashCollectedAt: "desc" },
+        take: reportRowLimit,
+      }),
+      prisma.orderPaymentProof.groupBy({
+        by: ["currency"],
+        orderBy: { currency: "asc" },
+        where: {
+          status: OrderPaymentProofStatus.approved,
+          reviewedAt: { gte: range.start, lt: range.endExclusive },
+        },
+        _sum: { amount: true },
+        _count: { _all: true },
+      }),
+      prisma.order.groupBy({
+        by: ["currency"],
+        orderBy: { currency: "asc" },
+        where: {
+          cashCollectedAt: { gte: range.start, lt: range.endExclusive },
+          status: { not: OrderStatus.cancelled },
+        },
+        _sum: { subtotal: true },
+        _count: { _all: true },
+      }),
+      prisma.order.groupBy({
+        by: ["currency"],
+        orderBy: { currency: "asc" },
+        where: {
+          createdAt: { gte: range.start, lt: range.endExclusive },
+          status: { not: OrderStatus.cancelled },
+        },
+        _sum: { subtotal: true },
+        _count: { _all: true },
+      }),
+      prisma.orderRefund.groupBy({
+        by: ["currency"],
+        orderBy: { currency: "asc" },
+        where: {
+          status: RefundStatus.refunded,
+          refundedAt: { gte: range.start, lt: range.endExclusive },
+        },
+        _sum: { amount: true },
+        _count: { _all: true },
+      }),
+      prisma.orderRefund.count({
+        where: {
+          status: RefundStatus.refunded,
+          refundedAt: { gte: range.start, lt: range.endExclusive },
+        },
+      }),
+    ]);
+
+  const formatTotals = (totals: Record<string, number>) =>
+    Object.entries(totals)
+      .map(([currency, amount]) =>
+        `${amount.toLocaleString("en-RW")} ${currency}`,
+      )
+      .join(" · ") || "0";
+
+  const proofTotals = Object.fromEntries(
+    approvedTotals.map((row) => [row.currency, row._sum?.amount ?? 0]),
+  );
+  const collectedCashTotals = Object.fromEntries(
+    cashTotals.map((row) => [row.currency, row._sum?.subtotal ?? 0]),
+  );
+  const grossOrderTotals = Object.fromEntries(
+    grossTotals.map((row) => [row.currency, row._sum?.subtotal ?? 0]),
+  );
+  const refundAmounts = Object.fromEntries(
+    refundTotals.map((row) => [row.currency, row._sum?.amount ?? 0]),
+  );
+  const groupedRecordCount = (
+    count:
+      | true
+      | { _all?: number }
+      | undefined,
+  ) => (typeof count === "object" && count !== null ? count._all ?? 0 : 0);
+
+  const activity = getDailySeries(
+    await prisma.$queryRaw<DailyCount[]>(
+      Prisma.sql`
+        SELECT day, SUM(count)::int AS count
+        FROM (
+          SELECT
+            TO_CHAR("reviewedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+            COUNT(*)::int AS count
+          FROM "OrderPaymentProof"
+          WHERE "status" = 'approved'
+            AND "reviewedAt" >= ${range.start}
+            AND "reviewedAt" < ${range.endExclusive}
+          GROUP BY 1
+          UNION ALL
+          SELECT
+            TO_CHAR("cashCollectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+            COUNT(*)::int AS count
+          FROM "Order"
+          WHERE "cashCollectedAt" >= ${range.start}
+            AND "cashCollectedAt" < ${range.endExclusive}
+            AND "status" <> 'cancelled'
+          GROUP BY 1
+        ) collections
+        GROUP BY day
+        ORDER BY day
+      `,
+    ),
+    range,
+  );
+
+  const rows: AnalyticsRow[] = [
+    ...approvedProofs.map((proof) => ({
+      id: `proof-${proof.id}`,
+      label: `Payment #${proof.id.slice(-8).toUpperCase()}`,
+      detail: `${proof.method.replace("_", " ")} · order #${proof.orderId.slice(-8).toUpperCase()}`,
+      indicator: "Approved receipt",
+      metric: `${proof.amount.toLocaleString("en-RW")} ${proof.currency}`,
+      href: `/super-admin/payments/payment-proofs`,
+    })),
+    ...cashCollections.map((order) => ({
+      id: `cash-${order.id}`,
+      label: `#${order.id.slice(-8).toUpperCase()}`,
+      detail: `${order.customer.name} · ${order.customer.email}${order.cashCollectionReference ? ` · ${order.cashCollectionReference}` : ""}`,
+      indicator: "Cash collected",
+      metric: `${order.subtotal.toLocaleString("en-RW")} ${order.currency}`,
+      href: `/super-admin/records/orders/${encodeURIComponent(order.id)}`,
+    })),
+  ];
+
+  return {
+    title,
+    description: `Verified and recorded marketplace collections · ${formatRangeLabel(range)}`,
+    notice:
+      "Revenue includes approved payment proofs and recorded cash collections. Order subtotals are gross activity, not proof of collection.",
+    rangeLabel: formatRangeLabel(range),
+    dateRange: { from: range.from, to: range.to, max: range.max },
+    metrics: [
+      {
+        label: "Approved receipts",
+        value: approvedTotals.reduce(
+          (sum, row) => sum + groupedRecordCount(row._count),
+          0,
+        ),
+        displayValue: formatTotals(proofTotals),
+        detail: "Approved payment proofs",
+        tone: "green",
+        href: "/super-admin/payments/payment-proofs?status=approved",
+      },
+      {
+        label: "Cash collected",
+        value: cashTotals.reduce(
+          (sum, row) => sum + groupedRecordCount(row._count),
+          0,
+        ),
+        displayValue: formatTotals(collectedCashTotals),
+        detail: "Recorded non-cancelled COD collections",
+        tone: "blue",
+        href: "/super-admin/orders",
+      },
+      {
+        label: "Gross order value",
+        value: grossTotals.reduce(
+          (sum, row) => sum + groupedRecordCount(row._count),
+          0,
+        ),
+        displayValue: formatTotals(grossOrderTotals),
+        detail: "All non-cancelled order subtotals; not verified collection",
+        tone: "yellow",
+        href: "/super-admin/orders",
+      },
+      {
+        label: "Refunds processed",
+        value: processedRefunds,
+        displayValue: formatTotals(refundAmounts),
+        detail: `${processedRefunds} refunds marked refunded in this period`,
+        tone: "red",
+        href: "/super-admin/orders/returns-refund-requests",
+      },
+    ],
+    columns: ["Collection", "Details", "Source", "Amount"],
+    rows: rows.sort((a, b) => b.id.localeCompare(a.id)).slice(0, reportRowLimit),
+    activity,
+    activityTitle: "Verified daily collections",
+    activityDescription: "Approved receipts and recorded cash collections",
+    activityUnit: "collections",
+  };
+}
+
+async function getGeographicReport(
+  title: string,
+  callbackUrl: string,
+  range: AnalyticsDateRange,
+): Promise<SuperAdminAnalyticsReport> {
+  await requireSuperAdminPageUser(callbackUrl);
+  const [
+    orders,
+    totalMerchants,
+    shopsWithCoordinates,
+    shops,
+    geocodedApplications,
+  ] = await prisma.$transaction([
+    prisma.order.findMany({
+      where: { createdAt: { gte: range.start, lt: range.endExclusive } },
+      select: {
+        id: true,
+        deliveryZone: true,
+        deliveryAddress: true,
+        deliveryLatitude: true,
+        deliveryLongitude: true,
+        subtotal: true,
+        currency: true,
+        createdAt: true,
+        customer: { select: { name: true, email: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    }),
+    prisma.merchantShop.count(),
+    prisma.merchantShop.count({
+      where: {
+        latitude: { not: null },
+        longitude: { not: null },
+      },
+    }),
+    prisma.merchantShop.findMany({
+      where: {
+        latitude: { not: null },
+        longitude: { not: null },
+      },
+      select: { id: true, name: true, latitude: true, longitude: true },
+      orderBy: { name: "asc" },
+      take: 100,
+    }),
+    prisma.merchantKyc.findMany({
+      where: {
+        status: { in: [MerchantKycStatus.pending, MerchantKycStatus.approved] },
+        geocodedAddress: { not: null },
+        geocodedLatitude: { not: null },
+        geocodedLongitude: { not: null },
+      },
+      select: {
+        id: true,
+        businessName: true,
+        businessAddress: true,
+        geocodedAddress: true,
+        geocodedLatitude: true,
+        geocodedLongitude: true,
+      },
+      orderBy: { geocodedAt: "desc" },
+      take: 200,
+    }),
+  ]);
+  const mapLocations: GeocodedMapPoint[] = [
+    ...orders.flatMap((order) =>
+      order.deliveryLatitude !== null && order.deliveryLongitude !== null
+        ? [{
+            id: `delivery-${order.id}`,
+            label: `Delivery #${order.id.slice(-8).toUpperCase()}`,
+            latitude: order.deliveryLatitude,
+            longitude: order.deliveryLongitude,
+            kind: "delivery" as const,
+          }]
+        : [],
+    ),
+    ...shops.flatMap((shop) =>
+      shop.latitude !== null && shop.longitude !== null
+        ? [{
+            id: `shop-${shop.id}`,
+            label: shop.name,
+            latitude: shop.latitude,
+            longitude: shop.longitude,
+            kind: "shop" as const,
+          }]
+        : [],
+    ),
+    ...geocodedApplications.flatMap((application) =>
+      application.geocodedAddress === application.businessAddress &&
+      application.geocodedLatitude !== null &&
+      application.geocodedLongitude !== null
+        ? [{
+            id: `merchant-${application.id}`,
+            label: application.businessName,
+            latitude: application.geocodedLatitude,
+            longitude: application.geocodedLongitude,
+            kind: "merchant" as const,
+          }]
+        : [],
+    ).slice(0, 100),
+  ];
+
+  const [deliveryZoneTotals, totalOrdersInRange] = await prisma.$transaction([
+    prisma.order.groupBy({
+      by: ["deliveryZone"],
+      where: { createdAt: { gte: range.start, lt: range.endExclusive } },
+      orderBy: { deliveryZone: "asc" },
+      _count: { _all: true },
+    }),
+    prisma.order.count({
+      where: { createdAt: { gte: range.start, lt: range.endExclusive } },
+    }),
+  ]);
+  const zoneCount = (zone: "kigali" | "outside_kigali" | "international") => {
+    const count = deliveryZoneTotals.find(
+      (row) => row.deliveryZone === zone,
+    )?._count;
+    return typeof count === "object" && count !== null
+      ? count._all ?? 0
+      : 0;
+  };
+  const dailyZones = getDailySeries(
+    await prisma.$queryRaw<DailyCount[]>(
+      Prisma.sql`
+        SELECT
+          TO_CHAR("createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+          COUNT(*)::int AS count
+        FROM "Order"
+        WHERE "createdAt" >= ${range.start}
+          AND "createdAt" < ${range.endExclusive}
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `,
+    ),
+    range,
+  );
+
+  return {
+    title,
+    description: `Delivery zones and merchant locations · ${formatRangeLabel(range)}`,
+    notice:
+      "The map samples up to 100 recent delivery points, 100 shops, and 100 currently Photon-geocoded merchant addresses. KYC addresses are sent to Photon only after a Super Admin confirms each lookup; matches are approximate and must be verified. No missing coordinates are inferred.",
+    rangeLabel: formatRangeLabel(range),
+    dateRange: { from: range.from, to: range.to, max: range.max },
+    metrics: [
+      {
+        label: "Kigali deliveries",
+        value: zoneCount("kigali"),
+        detail: "Orders in the Kigali zone",
+        tone: "blue",
+        href: "/super-admin/delivery/delivery-fees",
+      },
+      {
+        label: "Outside Kigali",
+        value: zoneCount("outside_kigali"),
+        detail: "Orders outside Kigali",
+        tone: "green",
+        href: "/super-admin/orders/shipped-orders",
+      },
+      {
+        label: "International",
+        value: zoneCount("international"),
+        detail: "International delivery orders",
+        tone: "yellow",
+        href: "/super-admin/orders",
+      },
+      {
+        label: "Merchant locations",
+        value: totalMerchants,
+        detail: `${shopsWithCoordinates} shops have coordinates`,
+        tone: "blue",
+        href: "/super-admin/merchants/merchant-locations",
+      },
+    ],
+    columns: ["Order", "Customer / Address", "Delivery zone", "Order value"],
+    rows: orders.slice(0, reportRowLimit).map((order) => ({
+      id: order.id,
+      label: `#${order.id.slice(-8).toUpperCase()}`,
+      detail: `${order.customer.name} · ${order.deliveryAddress}${order.deliveryLatitude !== null && order.deliveryLongitude !== null ? " · coordinates recorded" : ""}`,
+      indicator: order.deliveryZone
+        ? order.deliveryZone.replace("_", " ")
+        : "Not specified",
+      metric: `${order.subtotal.toLocaleString("en-RW")} ${order.currency}`,
+      href: `/super-admin/records/orders/${encodeURIComponent(order.id)}`,
+    })),
+    activity: dailyZones,
+    activityTitle: "Daily geographic activity",
+    activityDescription: `${totalOrdersInRange.toLocaleString("en-RW")} orders created in this period`,
+    mapLocations,
+  };
+}
+
+async function getWebsiteTrafficReport(
+  title: string,
+  callbackUrl: string,
+  range: AnalyticsDateRange,
+): Promise<SuperAdminAnalyticsReport> {
+  await requireSuperAdminPageUser(callbackUrl);
+  const [totals, paths, dailyRows] = await prisma.$transaction([
+    prisma.$queryRaw<
+      { pageViews: number; uniqueVisitors: number; signedInUsers: number; trackedRoutes: number }[]
+    >(
+      Prisma.sql`
+        SELECT
+          COUNT(*)::int AS "pageViews",
+          COUNT(DISTINCT "visitorHash")::int AS "uniqueVisitors",
+          COUNT(DISTINCT "userId")::int AS "signedInUsers",
+          COUNT(DISTINCT "path")::int AS "trackedRoutes"
+        FROM "WebsiteVisit"
+        WHERE "createdAt" >= ${range.start}
+          AND "createdAt" < ${range.endExclusive}
+      `,
+    ),
+    prisma.$queryRaw<
+      { path: string; views: number; uniqueVisitors: number; referrers: string | null }[]
+    >(
+      Prisma.sql`
+        SELECT
+          "path",
+          COUNT(*)::int AS views,
+          COUNT(DISTINCT "visitorHash")::int AS "uniqueVisitors",
+          STRING_AGG(DISTINCT "referrerHost", ', ') AS referrers
+        FROM "WebsiteVisit"
+        WHERE "createdAt" >= ${range.start}
+          AND "createdAt" < ${range.endExclusive}
+        GROUP BY "path"
+        ORDER BY views DESC, "path" ASC
+        LIMIT ${reportRowLimit}
+      `,
+    ),
+    prisma.$queryRaw<DailyCount[]>(
+      Prisma.sql`
+        SELECT
+          TO_CHAR("createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+          COUNT(*)::int AS count
+        FROM "WebsiteVisit"
+        WHERE "createdAt" >= ${range.start}
+          AND "createdAt" < ${range.endExclusive}
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `,
+    ),
+  ]);
+  const [summary] = totals;
+  const daily = getDailySeries(dailyRows, range);
+
+  return {
+    title,
+    description: `Privacy-safe first-party page traffic · ${formatRangeLabel(range)}`,
+    notice:
+      "Traffic is collected only after this release deploys. It stores hashed visitor identifiers and paths; it does not store raw IP addresses.",
+    rangeLabel: formatRangeLabel(range),
+    dateRange: { from: range.from, to: range.to, max: range.max },
+    metrics: [
+      {
+        label: "Page views",
+        value: summary?.pageViews ?? 0,
+        detail: "First-party visits in this period",
+        tone: "blue",
+        href: "/super-admin/analytics/website-traffic",
+      },
+      {
+        label: "Unique visitors",
+        value: summary?.uniqueVisitors ?? 0,
+        detail: "Approximate, privacy-safe hash-based",
+        tone: "green",
+        href: "/super-admin/analytics/website-traffic",
+      },
+      {
+        label: "Signed-in users",
+        value: summary?.signedInUsers ?? 0,
+        detail: "Known accounts with recorded visits",
+        tone: "yellow",
+        href: "/super-admin/users",
+      },
+      {
+        label: "Tracked routes",
+        value: summary?.trackedRoutes ?? 0,
+        detail: "Distinct application paths",
+        tone: "blue",
+        href: "/super-admin/analytics/website-traffic",
+      },
+    ],
+    columns: ["Page", "Referrer", "Visitors", "Views"],
+    rows: paths.map((row, index) => ({
+      id: `${index}-${row.path}`,
+      label: row.path.length > 70 ? `${row.path.slice(0, 67)}…` : row.path,
+      detail: `${row.views} page views`,
+      indicator: row.referrers
+        ? row.referrers.slice(0, 160)
+        : "Direct or unknown",
+      metric: row.uniqueVisitors.toLocaleString("en-RW"),
+      href: row.path,
+    })),
+    activity: daily,
+    activityTitle: "Daily page views",
+    activityDescription: "Recorded first-party visits per day",
+    activityUnit: "views",
+  };
+}
+
+export async function getSuperAdminMostViewedProducts(
+  range: AnalyticsDateRange,
+) {
+  await requireSuperAdminPageUser(
+    "/super-admin/analytics/most-viewed-products",
+  );
+  const views = await prisma.productView.findMany({
+    where: {
+      viewedAt: {
+        gte: range.start,
+        lt: range.endExclusive,
+      },
+    },
+    select: {
+      productId: true,
+      viewerId: true,
+      product: {
+        select: {
+          name: true,
+          ownerId: true,
+          category: true,
+          isPublished: true,
+        },
+      },
+    },
+  });
+
+  const byProduct = new Map<
+    string,
+    {
+      name: string;
+      category: string;
+      ownerId: string | null;
+      isPublished: boolean;
+      views: number;
+      viewers: Set<string>;
+    }
+  >();
+  for (const view of views) {
+    const row = byProduct.get(view.productId) ?? {
+      name: view.product.name,
+      category: view.product.category,
+      ownerId: view.product.ownerId,
+      isPublished: view.product.isPublished,
+      views: 0,
+      viewers: new Set<string>(),
+    };
+    row.views += 1;
+    if (view.viewerId) row.viewers.add(view.viewerId);
+    byProduct.set(view.productId, row);
+  }
+
+  return {
+    totalViews: views.length,
+    uniqueAuthenticatedViewers: new Set(
+      views.flatMap((view) => (view.viewerId ? [view.viewerId] : [])),
+    ).size,
+    products: [...byProduct.entries()]
+      .map(([id, row]) => ({
+        id,
+        name: row.name,
+        category: row.category,
+        ownerId: row.ownerId,
+        isPublished: row.isPublished,
+        views: row.views,
+        authenticatedViewers: row.viewers.size,
+      }))
+      .sort(
+        (a, b) =>
+          b.views - a.views ||
+          a.name.localeCompare(b.name),
+      )
+      .slice(0, 100),
+  };
+}
+
 export async function getSuperAdminAnalyticsReport(
   path: string[],
   title: string,
@@ -579,6 +1196,15 @@ export async function getSuperAdminAnalyticsReport(
   }
   if (report === "customer-analytics") {
     return getCustomerReport(title, callbackUrl, range);
+  }
+  if (report === "revenue-analytics") {
+    return getRevenueReport(title, callbackUrl, range);
+  }
+  if (report === "geographic-analytics") {
+    return getGeographicReport(title, callbackUrl, range);
+  }
+  if (report === "website-traffic") {
+    return getWebsiteTrafficReport(title, callbackUrl, range);
   }
   return null;
 }

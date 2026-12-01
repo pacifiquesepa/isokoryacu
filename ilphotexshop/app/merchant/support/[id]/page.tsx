@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getMerchantSupportTicketDetail } from "@/lib/data-access/merchant-portal";
+import { requireMerchantWorkspacePermission } from "@/lib/authorization";
 
 export const metadata: Metadata = { title: "Support Ticket | Merchant portal" };
 const dateFormat = new Intl.DateTimeFormat("en-RW", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
@@ -12,6 +13,7 @@ export default async function MerchantSupportDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  await requireMerchantWorkspacePermission("support.manage");
   const ticket = await getMerchantSupportTicketDetail(id);
   if (!ticket) notFound();
   return (

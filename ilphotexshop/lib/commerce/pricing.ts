@@ -6,11 +6,12 @@ export function getCommissionBreakdown(
   basePrice: number,
   categoryBasisPoints: number | null,
   subcategoryBasisPoints: number | null,
+  platformCommissionBasisPoints = DEFAULT_COMMISSION_BASIS_POINTS,
 ) {
   const rateBasisPoints =
     subcategoryBasisPoints ??
     categoryBasisPoints ??
-    DEFAULT_COMMISSION_BASIS_POINTS;
+    platformCommissionBasisPoints;
   const commissionAmount = Math.ceil(
     (basePrice * rateBasisPoints) / BASIS_POINTS_DENOMINATOR,
   );

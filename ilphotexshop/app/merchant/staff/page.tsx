@@ -13,7 +13,7 @@ export default async function MerchantStaffPage({
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
-  await requireMerchantWorkspacePermission("canManageStaff");
+  await requireMerchantWorkspacePermission("staff.manage");
   return (
     <Suspense fallback={<div className="merchant-loading">Loading staff…</div>}>
       <MerchantStaffContent searchParams={searchParams} />
@@ -59,7 +59,7 @@ async function MerchantStaffContent({
         <Link aria-current={status === "active" ? "page" : undefined} className={status === "active" ? "is-active" : ""} href="/merchant/staff?status=active">Active<span>{data.active}</span></Link>
         <Link aria-current={status === "inactive" ? "page" : undefined} className={status === "inactive" ? "is-active" : ""} href="/merchant/staff?status=inactive">Suspended<span>{data.inactive}</span></Link>
       </nav>
-      {data.rows.length === 0 && data.availableUsers.length === 0 ? (
+      {data.rows.length === 0 && data.availableUsers.length === 0 && data.customRoles.length === 0 ? (
         <div className="merchant-empty-state">
           <Users aria-hidden="true" size={28} />
           <strong>No staff accounts available</strong>
@@ -68,6 +68,9 @@ async function MerchantStaffContent({
       ) : (
         <MerchantStaffManager
           availableUsers={data.availableUsers}
+          customRoles={data.customRoles}
+          grantablePermissions={data.grantablePermissions}
+          isWorkspaceOwner={data.isWorkspaceOwner}
           rows={data.rows}
         />
       )}

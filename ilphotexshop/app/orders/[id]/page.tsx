@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Package } from "lucide-react";
 import CustomerOrderCancelAction from "@/components/orders/cancel-order-action";
+import ConfirmDeliveryAction from "@/components/orders/confirm-delivery-action";
 import CustomerPaymentProofForm from "@/components/orders/payment-proof-form";
 import SuperAdminRecordActions from "@/components/super-admin/record-actions";
 import { requireCustomerPageUser } from "@/lib/authorization";
@@ -79,6 +80,11 @@ async function CustomerOrderDetailContent({
         ? "Outside Rwanda"
         : "Outside Kigali, within Rwanda";
   const orderTotal = order.subtotal + order.deliveryFee;
+  const cancelledSellerIds = new Set(
+    order.merchantFulfillments
+      .filter((fulfillment) => fulfillment.status === "cancelled")
+      .map((fulfillment) => fulfillment.sellerId),
+  );
   const fields = [
     { label: "Order ID", value: order.id },
     { label: "Status", value: order.status },
@@ -210,7 +216,12 @@ async function CustomerOrderDetailContent({
                 {order.items.map((item) => (
                   <tr key={item.id}>
                     <td><strong>{item.productName}</strong></td>
-                    <td>{item.sellerName}</td>
+                    <td>
+                      {item.sellerName}
+                      {item.sellerId && cancelledSellerIds.has(item.sellerId) && (
+                        <span className="customer-order-cancel-note"> · cancelled</span>
+                      )}
+                    </td>
                     <td>{numberFormat.format(item.quantity)}</td>
                     <td>{numberFormat.format(item.unitPrice)} {order.currency}</td>
                     <td>{numberFormat.format(item.lineTotal)} {order.currency}</td>
@@ -252,6 +263,49 @@ async function CustomerOrderDetailContent({
             )}
           </dl>
         </section>
+
+        {order.merchantFulfillments.length > 0 && (
+          <section className="customer-order-tracking">
+            <div className="customer-order-section-heading">
+              <div>
+                <h2>Shop fulfillment updates</h2>
+                <p>Each shop updates delivery for its own items.</p>
+              </div>
+            </div>
+            <div className="customer-order-tracking-list">
+              {order.merchantFulfillments.map((fulfillment, index) => (
+                <article key={`${index}-${fulfillment.status}`}>
+                  <div className="customer-order-tracking-status">
+                    <span className="customer-order-tracking-icon">
+                      <Package aria-hidden="true" size={18} />
+                    </span>
+                    <div>
+                      <strong>Shop {index + 1}</strong>
+                      <span>{fulfillment.status.replace(/_/g, " ")}</span>
+                    </div>
+                  </div>
+                  <dl>
+                    {fulfillment.carrier && (
+                      <div><dt>Carrier</dt><dd>{fulfillment.carrier}</dd></div>
+                    )}
+                    {fulfillment.trackingNumber && (
+                      <div><dt>Tracking number</dt><dd><code>{fulfillment.trackingNumber}</code></dd></div>
+                    )}
+                    {fulfillment.shippedAt && (
+                      <div><dt>Shipped</dt><dd>{dateFormat.format(fulfillment.shippedAt)} UTC</dd></div>
+                    )}
+                    {fulfillment.deliveredAt && (
+                      <div><dt>Delivered</dt><dd>{dateFormat.format(fulfillment.deliveredAt)} UTC</dd></div>
+                    )}
+                    {fulfillment.notes && (
+                      <div><dt>Update</dt><dd>{fulfillment.notes}</dd></div>
+                    )}
+                  </dl>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
 
         {order.shipments.length > 0 && (
           <section className="customer-order-tracking">
@@ -390,6 +444,14 @@ async function CustomerOrderDetailContent({
         <Link className="customer-orders-back" href="/orders">
           <ArrowLeft aria-hidden="true" size={16} /> Back to my orders
         </Link>
+        {order.status === "delivered" && (
+          <ConfirmDeliveryAction orderId={order.id} />
+        )}
+        {order.status === "fulfilled" && (
+          <p className="customer-order-cancel-note">
+            Delivery confirmed. Thank you for shopping with us.
+          </p>
+        )}
         {hasUnresolvedPaymentProof ? (
           <p className="customer-order-cancel-note">
             Cancellation is unavailable while a payment receipt is pending review or approved.

@@ -1,13 +1,17 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { OrderStatus } from "@prisma/client";
+import { MerchantFulfillmentStatus } from "@prisma/client";
 import { ClipboardList, Eye, ShoppingBag } from "lucide-react";
 import {
   requireMerchantPageUser,
   requireMerchantWorkspacePermission,
 } from "@/lib/authorization";
-import { getMerchantOrders } from "@/lib/data-access/merchant-dashboard";
+import {
+  getMerchantOrders,
+  type MerchantOrderFilter,
+} from "@/lib/data-access/merchant-dashboard";
+import { getMerchantOrderPaymentStatus } from "@/lib/merchant-order-payment";
 
 export const metadata: Metadata = {
   title: "My orders | Merchant portal",
@@ -27,7 +31,7 @@ export default async function MerchantOrdersPage({
 }: {
   searchParams: SearchParams;
 }) {
-  await requireMerchantWorkspacePermission("canManageOrders");
+  await requireMerchantWorkspacePermission("orders.view");
   return (
     <Suspense fallback={<div className="merchant-loading">Loading your orders…</div>}>
       <MerchantOrdersContent searchParams={searchParams} />
@@ -45,19 +49,29 @@ async function MerchantOrdersContent({
     searchParams,
   ]);
   const requestedStatus = typeof params.status === "string" ? params.status : "";
-  const status = Object.values(OrderStatus).includes(requestedStatus as OrderStatus)
-    ? (requestedStatus as OrderStatus)
+  const filterValues = [
+    "new",
+    "pending_confirmation",
+    "payment_verified",
+    "completed",
+    ...Object.values(MerchantFulfillmentStatus),
+  ];
+  const selectedFilter = filterValues.includes(requestedStatus)
+    ? (requestedStatus as MerchantOrderFilter)
     : undefined;
-  const result = await getMerchantOrders(seller, status);
+  const result = await getMerchantOrders(seller, selectedFilter);
   const filters = [
     { label: "All orders", value: "", count: result.total },
-    { label: "Pending", value: OrderStatus.pending, count: result.pending },
-    { label: "Confirmed", value: OrderStatus.confirmed, count: result.confirmed },
-    { label: "Processing", value: OrderStatus.processing, count: result.processing },
-    { label: "Shipped", value: OrderStatus.shipped, count: result.shipped },
-    { label: "Delivered", value: OrderStatus.delivered, count: result.delivered },
-    { label: "Fulfilled", value: OrderStatus.fulfilled, count: result.fulfilled },
-    { label: "Cancelled", value: OrderStatus.cancelled, count: result.cancelled },
+    { label: "New orders", value: "new", count: result.newOrders },
+    { label: "Pending confirmation", value: "pending_confirmation", count: result.pending },
+    { label: "Payment verified", value: "payment_verified", count: result.paymentVerified },
+    { label: "Confirmed", value: MerchantFulfillmentStatus.confirmed, count: result.confirmed },
+    { label: "Processing", value: MerchantFulfillmentStatus.processing, count: result.processing },
+    { label: "Ready for delivery", value: MerchantFulfillmentStatus.ready_for_delivery, count: result.readyForDelivery },
+    { label: "Shipped", value: MerchantFulfillmentStatus.shipped, count: result.shipped },
+    { label: "Delivered", value: MerchantFulfillmentStatus.delivered, count: result.delivered },
+    { label: "Completed", value: "completed", count: result.completed },
+    { label: "Cancelled", value: MerchantFulfillmentStatus.cancelled, count: result.cancelled },
   ];
 
   return (
@@ -71,15 +85,15 @@ async function MerchantOrdersContent({
       </div>
       <div className="merchant-info-banner" role="note">
         <ClipboardList aria-hidden="true" size={17} />
-        Order status is managed centrally. Customer contact and delivery details
-        are not shown in the merchant workspace.
+        Each shop manages the fulfillment status and shipment tracking for its own items.
+        Overall delivery completes after all participating shops mark their items delivered.
       </div>
       <section className="merchant-panel merchant-dashboard-section">
         <nav aria-label="Filter orders" className="merchant-filter-tabs">
           {filters.map((filter) => (
             <Link
-              aria-current={(status ?? "") === filter.value ? "page" : undefined}
-              className={(status ?? "") === filter.value ? "is-active" : ""}
+              aria-current={(selectedFilter ?? "") === filter.value ? "page" : undefined}
+              className={(selectedFilter ?? "") === filter.value ? "is-active" : ""}
               href={
                 filter.value
                   ? `/merchant/orders?status=${filter.value}`
@@ -100,6 +114,7 @@ async function MerchantOrdersContent({
                   <th scope="col">Your items</th>
                   <th scope="col">Your subtotal</th>
                   <th scope="col">Status</th>
+                  <th scope="col">Payment</th>
                   <th scope="col">Placed</th>
                   <th scope="col">Details</th>
                 </tr>
@@ -110,16 +125,24 @@ async function MerchantOrdersContent({
                     (sum, item) => sum + item.merchantLineTotal,
                     0,
                   );
+                  const fulfillmentStatus =
+                    order.merchantFulfillments[0]?.status ?? "pending";
+                  const paymentStatus = getMerchantOrderPaymentStatus({
+                    paymentMode: order.paymentMode,
+                    cashCollectedAt: order.cashCollectedAt,
+                    proofStatuses: order.paymentProofs.map((proof) => proof.status),
+                  });
                   return (
                     <tr key={order.id}>
                       <td><strong>#{order.id.slice(-8).toUpperCase()}</strong></td>
                       <td>{order.items.reduce((sum, item) => sum + item.quantity, 0)}</td>
                       <td>{numberFormat.format(sellerSubtotal)} RWF</td>
                       <td>
-                        <span className={`merchant-status is-${order.status}`}>
-                          {order.status}
+                        <span className={`merchant-status is-${fulfillmentStatus}`}>
+                          {(order.status === "fulfilled" ? "completed" : fulfillmentStatus).replace(/_/g, " ")}
                         </span>
                       </td>
+                      <td><span className={`merchant-status is-${paymentStatus}`}>{paymentStatus.replace(/_/g, " ")}</span></td>
                       <td>{dateFormat.format(order.createdAt)}</td>
                       <td>
                         <Link

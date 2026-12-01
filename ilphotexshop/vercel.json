@@ -1,0 +1,22 @@
+{
+  "functions": {
+    "app/api/queues/order-notification/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "order-notifications"
+        }
+      ]
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/reconcile-order-notifications",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/publish-scheduled-products",
+      "schedule": "30 3 * * *"
+    }
+  ]
+}

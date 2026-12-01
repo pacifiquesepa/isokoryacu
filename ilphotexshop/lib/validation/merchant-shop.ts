@@ -32,7 +32,7 @@ export const merchantBusinessHoursSchema = z
     }
   });
 
-export const merchantShopProfileSchema = z
+const merchantShopProfileFieldsSchema = z
   .object({
     name: z.string().trim().min(2).max(160),
     businessCategory: z.enum(merchantShopCategories),
@@ -54,9 +54,29 @@ export const merchantShopProfileSchema = z
     longitude: coordinateSchema.min(-180).max(180).nullable(),
     businessHours: merchantBusinessHoursSchema,
   })
-  .strict()
-  .superRefine((profile, context) => {
+  .strict();
+
+export const merchantShopProfileSchema =
+  merchantShopProfileFieldsSchema.superRefine((profile, context) => {
     if ((profile.latitude === null) !== (profile.longitude === null)) {
+      context.addIssue({
+        code: "custom",
+        message: "Enter both map coordinates or leave both blank",
+        path: ["latitude"],
+      });
+    }
+  });
+
+export const merchantShopProfileUpdateSchema =
+  merchantShopProfileFieldsSchema.partial().superRefine((profile, context) => {
+    const hasLatitude = profile.latitude !== undefined;
+    const hasLongitude = profile.longitude !== undefined;
+    if (
+      hasLatitude !== hasLongitude ||
+      (hasLatitude &&
+        hasLongitude &&
+        (profile.latitude === null) !== (profile.longitude === null))
+    ) {
       context.addIssue({
         code: "custom",
         message: "Enter both map coordinates or leave both blank",
@@ -69,4 +89,7 @@ export const merchantShopMediaKindSchema = z.enum(["logo", "banner"]);
 
 export type MerchantShopProfileInput = z.infer<
   typeof merchantShopProfileSchema
+>;
+export type MerchantShopProfileUpdateInput = z.infer<
+  typeof merchantShopProfileUpdateSchema
 >;

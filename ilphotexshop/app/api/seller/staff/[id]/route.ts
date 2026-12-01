@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { requireMerchantWorkspaceUser } from "@/lib/authorization";
+import {
+  AuthorizationDeniedError,
+  getMerchantWorkspacePermissions,
+  requireMerchantWorkspacePermission,
+} from "@/lib/authorization";
 import { apiErrorResponse } from "@/lib/http/api-error-response";
 import { parseJsonRequest } from "@/lib/http/parse-json-request";
 import { setMerchantStaffAssignmentStatus } from "@/lib/data-access/merchant-staff";
@@ -13,7 +17,9 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const actor = await requireMerchantWorkspaceUser("canManageStaff");
+    const actor = await requireMerchantWorkspacePermission("staff.manage");
+    const permissions = await getMerchantWorkspacePermissions(actor.id);
+    if (!permissions) throw new AuthorizationDeniedError();
     const { id } = await context.params;
     const parsedId = z
       .string()
@@ -30,6 +36,7 @@ export async function PATCH(
       actor.id,
       parsedId.data,
       body.data.status,
+      permissions.isOwner,
     );
     return Response.json(
       { id: parsedId.data, status: body.data.status },

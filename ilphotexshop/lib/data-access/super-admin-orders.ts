@@ -3,6 +3,7 @@ import "server-only";
 import { OrderStatus, Prisma } from "@prisma/client";
 import { requireSuperAdminPageUser } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
+import { userIdSchema } from "@/lib/validation/users";
 import { enqueueOrderNotifications } from "@/lib/data-access/order-notifications";
 
 export const SUPER_ADMIN_ORDERS_PAGE_SIZE = 20;
@@ -161,6 +162,34 @@ export async function getSuperAdminRefunds(query: string, page: number) {
   return { rows, total, page: safePage, pageSize: SUPER_ADMIN_ORDERS_PAGE_SIZE };
 }
 
+export async function getSuperAdminRefundDetail(refundId: string) {
+  await requireSuperAdminPageUser("/super-admin/orders/returns-refund-requests");
+  const parsedId = userIdSchema.safeParse(refundId);
+  if (!parsedId.success) return null;
+
+  return prisma.orderRefund.findUnique({
+    where: { id: parsedId.data },
+    select: {
+      id: true,
+      orderId: true,
+      amount: true,
+      currency: true,
+      reason: true,
+      status: true,
+      reviewedById: true,
+      reviewedAt: true,
+      refundedAt: true,
+      createdAt: true,
+      order: {
+        select: {
+          status: true,
+          customer: { select: { name: true, email: true } },
+        },
+      },
+    },
+  });
+}
+
 export async function reviewOrderRefund(
   actorId: string,
   refundId: string,
@@ -183,12 +212,24 @@ export async function reviewOrderRefund(
   return result.count === 1;
 }
 
-export async function getSuperAdminDisputes(query: string, page: number) {
+export async function getSuperAdminDisputes(
+  query: string,
+  page: number,
+  status?: "open" | "under_review" | "resolved" | "closed",
+) {
   await requireSuperAdminPageUser("/super-admin/orders/disputes");
   const safePage = Math.max(1, Math.min(page, 500));
-  const where = query
-    ? { OR: [{ reason: { contains: query, mode: Prisma.QueryMode.insensitive } }, { resolution: { contains: query, mode: Prisma.QueryMode.insensitive } }, { orderId: { contains: query, mode: Prisma.QueryMode.insensitive } }] }
+  const statusWhere = status ? { status } : {};
+  const searchWhere = query
+    ? {
+        OR: [
+          { reason: { contains: query, mode: Prisma.QueryMode.insensitive } },
+          { resolution: { contains: query, mode: Prisma.QueryMode.insensitive } },
+          { orderId: { contains: query, mode: Prisma.QueryMode.insensitive } },
+        ],
+      }
     : {};
+  const where = { ...statusWhere, ...searchWhere };
   const [rows, total] = await prisma.$transaction([
     prisma.orderDispute.findMany({
       where,
@@ -200,6 +241,34 @@ export async function getSuperAdminDisputes(query: string, page: number) {
     prisma.orderDispute.count({ where }),
   ]);
   return { rows, total, page: safePage, pageSize: SUPER_ADMIN_ORDERS_PAGE_SIZE };
+}
+
+export async function getSuperAdminDisputeDetail(disputeId: string) {
+  await requireSuperAdminPageUser("/super-admin/orders/disputes");
+  const parsedId = userIdSchema.safeParse(disputeId);
+  if (!parsedId.success) return null;
+
+  return prisma.orderDispute.findUnique({
+    where: { id: parsedId.data },
+    select: {
+      id: true,
+      orderId: true,
+      openedById: true,
+      assignedToId: true,
+      reason: true,
+      resolution: true,
+      status: true,
+      resolvedAt: true,
+      closedAt: true,
+      createdAt: true,
+      order: {
+        select: {
+          status: true,
+          customer: { select: { name: true, email: true } },
+        },
+      },
+    },
+  });
 }
 
 export async function reviewOrderDispute(

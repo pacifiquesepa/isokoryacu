@@ -5,11 +5,16 @@ import { Prisma, type UserRole } from "@prisma/client";
 import type { Product } from "@/data/products";
 import { AuthorizationDeniedError } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
+import {
+  createAuditChanges,
+  recordMerchantActivityAudit,
+} from "@/lib/data-access/merchant-activity-audit";
 import { getCommissionBreakdown } from "@/lib/commerce/pricing";
 import {
   adjustProductStock,
   recordOpeningStock,
 } from "@/lib/data-access/inventory";
+import { getMarketplaceSystemSettings } from "@/lib/data-access/super-admin-settings";
 import type { UploadedProductImage } from "@/lib/http/product-image-upload";
 import type {
   CreateProductInput,
@@ -40,6 +45,8 @@ const publicProductFields = {
   },
   price: true,
   previousPrice: true,
+  minimumPrice: true,
+  maximumPrice: true,
   rating: true,
   reviewCount: true,
   badge: true,
@@ -79,11 +86,12 @@ type ProductActor = {
   id: string;
   name: string;
   role: UserRole;
+  actorId?: string;
 };
 
 export class InvalidProductPricingError extends Error {
-  constructor() {
-    super("Previous price must be greater than current price");
+  constructor(message = "Product pricing is invalid") {
+    super(message);
     this.name = "InvalidProductPricingError";
   }
 }
@@ -164,8 +172,24 @@ function getProductMutationData<
   };
 }
 
-function getPublicationData(publication: ProductPublication) {
+function getPublicationData(
+  publication: ProductPublication,
+  settings: {
+    productApprovalRequired: boolean;
+    defaultProductVisibility: "pending" | "published" | "draft";
+    productSchedulingEnabled: boolean;
+  },
+) {
   if (publication.mode === "schedule") {
+    if (!settings.productSchedulingEnabled) {
+      return {
+        isPublished: !settings.productApprovalRequired,
+        moderationStatus: settings.productApprovalRequired
+          ? ("pending" as const)
+          : ("published" as const),
+        scheduledAt: null,
+      };
+    }
     const scheduledAt = publication.scheduledAt
       ? new Date(publication.scheduledAt)
       : null;
@@ -178,9 +202,21 @@ function getPublicationData(publication: ProductPublication) {
       scheduledAt,
     };
   }
+  if (publication.mode === "draft") {
+    return {
+      isPublished: false,
+      moderationStatus: "draft" as const,
+      scheduledAt: null,
+    };
+  }
   return {
-    isPublished: false,
-    moderationStatus: publication.mode === "draft" ? ("draft" as const) : ("pending" as const),
+    isPublished: !settings.productApprovalRequired ||
+      settings.defaultProductVisibility === "published",
+    moderationStatus: settings.productApprovalRequired
+      ? settings.defaultProductVisibility === "draft"
+        ? ("draft" as const)
+        : ("pending" as const)
+      : ("published" as const),
     scheduledAt: null,
   };
 }
@@ -357,12 +393,30 @@ export async function getPublishedProducts({
               categoryInfo.commissionBasisPoints,
               product.subcategory?.commissionBasisPoints ?? null,
             ).customerPrice;
+      const minimumPrice =
+        product.minimumPrice === null
+          ? null
+          : getCommissionBreakdown(
+              product.minimumPrice,
+              categoryInfo.commissionBasisPoints,
+              product.subcategory?.commissionBasisPoints ?? null,
+            ).customerPrice;
+      const maximumPrice =
+        product.maximumPrice === null
+          ? null
+          : getCommissionBreakdown(
+              product.maximumPrice,
+              categoryInfo.commissionBasisPoints,
+              product.subcategory?.commissionBasisPoints ?? null,
+            ).customerPrice;
       return {
         ...product,
         price: pricing.customerPrice,
         basePrice: pricing.basePrice,
         commissionAmount: pricing.commissionAmount,
         previousPrice,
+        minimumPrice,
+        maximumPrice,
         categoryLabel: categoryInfo.name,
         subcategory: product.subcategory?.name ?? null,
         images: product.uploadedImages,
@@ -404,6 +458,7 @@ export async function createSellerProduct(
   publication: ProductPublication = { mode: "review", scheduledAt: null },
 ) {
   if (seller.role !== "seller") throw new AuthorizationDeniedError();
+  const marketplace = await getMarketplaceSystemSettings();
 
   return prisma.$transaction(async (transaction) => {
     await assertProductCategory(transaction, input.category);
@@ -411,7 +466,7 @@ export async function createSellerProduct(
     const product = await transaction.product.create({
       data: {
         ...getProductMutationData(input),
-        ...getPublicationData(publication),
+        ...getPublicationData(publication, marketplace),
         seller: seller.name,
         ownerId: seller.id,
         moderationReason: null,
@@ -421,6 +476,18 @@ export async function createSellerProduct(
       select: managedProductFields,
     });
     await recordOpeningStock(transaction, product, seller.id);
+    await recordMerchantActivityAudit(transaction, {
+      merchantId: seller.id,
+      actorId: seller.actorId ?? seller.id,
+      entityType: "product",
+      entityId: product.id,
+      entityLabel: product.name,
+      action: "created",
+      details: {
+        changedFields: Object.keys(input),
+        changes: createAuditChanges({}, input, Object.keys(input)),
+      },
+    });
     return product;
   });
 }
@@ -432,6 +499,7 @@ export async function createSellerProductWithImages(
   publication: ProductPublication = { mode: "review", scheduledAt: null },
 ) {
   if (seller.role !== "seller") throw new AuthorizationDeniedError();
+  const marketplace = await getMarketplaceSystemSettings();
 
   const productId = randomUUID();
   const imageIds = uploadedImages.map(() => randomUUID());
@@ -444,7 +512,7 @@ export async function createSellerProductWithImages(
       data: {
         id: productId,
         ...getProductMutationData(input),
-        ...getPublicationData(publication),
+        ...getPublicationData(publication, marketplace),
         image,
         seller: seller.name,
         ownerId: seller.id,
@@ -469,10 +537,23 @@ export async function createSellerProductWithImages(
         sortOrder,
       })),
     });
-    return transaction.product.findUniqueOrThrow({
+    const product = await transaction.product.findUniqueOrThrow({
       where: { id: productId },
       select: managedProductFields,
     });
+    await recordMerchantActivityAudit(transaction, {
+      merchantId: seller.id,
+      actorId: seller.actorId ?? seller.id,
+      entityType: "product",
+      entityId: product.id,
+      entityLabel: product.name,
+      action: "created",
+      details: {
+        changedFields: [...Object.keys(input), "images"],
+        changes: createAuditChanges({}, input, Object.keys(input)),
+      },
+    });
+    return product;
   });
 }
 
@@ -511,6 +592,9 @@ export async function updateManagedProduct(
   publication: ProductPublication = { mode: "review", scheduledAt: null },
 ) {
   const where = { id, ...getOwnerFilter(actor) };
+  const marketplace = actor.role === "seller"
+    ? await getMarketplaceSystemSettings()
+    : null;
   return prisma.$transaction(async (transaction) => {
     await transaction.$queryRaw(
       Prisma.sql`SELECT "id" FROM "Product" WHERE "id" = ${id} FOR UPDATE`,
@@ -518,10 +602,27 @@ export async function updateManagedProduct(
     const current = await transaction.product.findFirst({
       where,
       select: {
+        sku: true,
+        brand: true,
+        name: true,
+        nameFr: true,
+        nameRw: true,
+        description: true,
+        warranty: true,
+        specifications: true,
+        returnPolicy: true,
+        image: true,
+        ownerId: true,
+        location: true,
         price: true,
         previousPrice: true,
+        minimumPrice: true,
+        maximumPrice: true,
         stockQuantity: true,
-        image: true,
+        lowStockThreshold: true,
+        isPublished: true,
+        moderationStatus: true,
+        scheduledAt: true,
         category: true,
         subcategoryId: true,
       },
@@ -533,8 +634,30 @@ export async function updateManagedProduct(
       input.previousPrice === undefined
         ? current.previousPrice
         : input.previousPrice;
-    if (nextPreviousPrice !== null && nextPreviousPrice <= nextPrice) {
-      throw new InvalidProductPricingError();
+    const nextMinimumPrice =
+      input.minimumPrice === undefined
+        ? current.minimumPrice
+        : input.minimumPrice;
+    const nextMaximumPrice =
+      input.maximumPrice === undefined
+        ? current.maximumPrice
+        : input.maximumPrice;
+    if (nextMinimumPrice !== null || nextMaximumPrice !== null) {
+      if (
+        nextMinimumPrice === null ||
+        nextMaximumPrice === null ||
+        nextMinimumPrice > nextMaximumPrice ||
+        nextPrice !== nextMinimumPrice ||
+        nextPreviousPrice !== null
+      ) {
+        throw new InvalidProductPricingError(
+          "Quote-only products need a valid price range and cannot be discounted",
+        );
+      }
+    } else if (nextPreviousPrice !== null && nextPreviousPrice <= nextPrice) {
+      throw new InvalidProductPricingError(
+        "Previous price must be greater than current price",
+      );
     }
 
     const nextCategory = input.category ?? current.category;
@@ -570,7 +693,7 @@ export async function updateManagedProduct(
         ...(actor.role === "seller" ? { isFeatured: false } : {}),
         ...(actor.role === "seller"
           ? {
-              ...getPublicationData(publication),
+              ...getPublicationData(publication, marketplace!),
               moderationReason: null,
               moderatedAt: null,
               moderatedById: null,
@@ -613,16 +736,81 @@ export async function updateManagedProduct(
       );
     }
 
-    return transaction.product.findUnique({
+    const product = await transaction.product.findUnique({
       where: { id },
       select: managedProductFields,
     });
+    if (product) {
+      const changedFields = new Set([
+        ...Object.keys(input),
+        ...(change.type === "keep" ? [] : ["image"]),
+        ...(actor.role === "seller" ? ["publication"] : []),
+      ]);
+      const changes = {
+        ...createAuditChanges(current, input, Object.keys(input)),
+        ...(change.type !== "keep" && !("image" in input)
+          ? {
+              image: {
+                from: current.image,
+                to: change.type === "url" ? change.url : "Uploaded image",
+              },
+            }
+          : {}),
+        ...(actor.role === "seller"
+          ? {
+              publication: {
+                from: {
+                  isPublished: current.isPublished,
+                  moderationStatus: current.moderationStatus,
+                  scheduledAt: current.scheduledAt?.toISOString() ?? null,
+                },
+                to: {
+                  isPublished: false,
+                  moderationStatus: publication.mode === "draft" ? "draft" : "pending",
+                  scheduledAt:
+                    publication.mode === "schedule" ? publication.scheduledAt : null,
+                },
+              },
+            }
+          : {}),
+      };
+      await recordMerchantActivityAudit(transaction, {
+        merchantId: current.ownerId,
+        actorId: actor.actorId ?? actor.id,
+        entityType: "product",
+        entityId: id,
+        entityLabel: product.name,
+        action: "updated",
+        details: {
+          changedFields: [...changedFields],
+          changes,
+        },
+      });
+    }
+    return product;
   });
 }
 
 export async function deleteManagedProduct(actor: ProductActor, id: string) {
   const where = { id, ...getOwnerFilter(actor) };
   return prisma.$transaction(async (transaction) => {
+    const product = await transaction.product.findFirst({
+      where,
+      select: {
+        id: true,
+        ownerId: true,
+        name: true,
+        sku: true,
+        brand: true,
+        category: true,
+        price: true,
+        previousPrice: true,
+        minimumPrice: true,
+        maximumPrice: true,
+        stockQuantity: true,
+      },
+    });
+    if (!product) return false;
     const images = await transaction.productImage.findMany({
       where: { productId: id },
       select: { id: true },
@@ -633,6 +821,22 @@ export async function deleteManagedProduct(actor: ProductActor, id: string) {
       transaction,
       images.map(({ id: imageId }) => imageId),
     );
+    await recordMerchantActivityAudit(transaction, {
+      merchantId: product.ownerId,
+      actorId: actor.actorId ?? actor.id,
+      entityType: "product",
+      entityId: product.id,
+      entityLabel: product.name,
+      action: "deleted",
+      details: {
+        changedFields: ["product"],
+        changes: createAuditChanges(
+          product,
+          { deleted: true },
+          ["name", "sku", "brand", "category", "price", "previousPrice", "stockQuantity", "deleted"],
+        ),
+      },
+    });
     return true;
   });
 }
@@ -723,6 +927,17 @@ export async function setProductPublishedState(
   }
 
   return prisma.$transaction(async (transaction) => {
+    const product = await transaction.product.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        ownerId: true,
+        name: true,
+        isPublished: true,
+        moderationStatus: true,
+      },
+    });
+    if (!product) return false;
     if (isPublished) {
       const ownerRows = await transaction.$queryRaw<
         { isSuspended: boolean }[]
@@ -752,6 +967,30 @@ export async function setProductPublishedState(
           : { moderationStatus: "hidden" as const }),
       },
     });
+    if (result.count > 0 && product.ownerId && product.isPublished !== isPublished) {
+      await recordMerchantActivityAudit(transaction, {
+        merchantId: product.ownerId,
+        actorId: admin.id,
+        entityType: "product",
+        entityId: product.id,
+        entityLabel: product.name,
+        action: isPublished ? "published_by_admin" : "hidden_by_admin",
+        details: {
+          changedFields: ["isPublished", "moderationStatus"],
+          changes: createAuditChanges(
+            {
+              isPublished: product.isPublished,
+              moderationStatus: product.moderationStatus,
+            },
+            {
+              isPublished,
+              moderationStatus: isPublished ? "published" : "hidden",
+            },
+            ["isPublished", "moderationStatus"],
+          ),
+        },
+      });
+    }
     return result.count > 0;
   });
 }
@@ -768,9 +1007,11 @@ export async function moderateProductAsSuperAdmin(
       select: {
         id: true,
         ownerId: true,
+        name: true,
         isPublished: true,
         moderationStatus: true,
         scheduledAt: true,
+        moderationReason: true,
       },
     });
     if (!product) return null;
@@ -794,7 +1035,7 @@ export async function moderateProductAsSuperAdmin(
       action === "approve" &&
       product.scheduledAt !== null &&
       product.scheduledAt.getTime() > Date.now();
-    await transaction.product.update({
+    const updated = await transaction.product.update({
       where: { id },
       data: action === "approve"
         ? {
@@ -814,6 +1055,33 @@ export async function moderateProductAsSuperAdmin(
             moderatedAt: new Date(),
             moderatedById: actorId,
           },
+      select: {
+        isPublished: true,
+        moderationStatus: true,
+        scheduledAt: true,
+        moderationReason: true,
+      },
+    });
+    await recordMerchantActivityAudit(transaction, {
+      merchantId: product.ownerId,
+      actorId,
+      entityType: "product",
+      entityId: product.id,
+      entityLabel: product.name,
+      action: action === "approve" ? "moderation_approved" : "moderation_rejected",
+      details: {
+        changedFields: [
+          "isPublished",
+          "moderationStatus",
+          "scheduledAt",
+          "moderationReason",
+        ],
+        changes: createAuditChanges(
+          product,
+          updated,
+          ["isPublished", "moderationStatus", "scheduledAt", "moderationReason"],
+        ),
+      },
     });
     return { id, action };
   });
@@ -822,45 +1090,87 @@ export async function moderateProductAsSuperAdmin(
 export async function setSuperAdminProductFeaturedState(
   id: string,
   isFeatured: boolean,
+  actorId: string,
 ) {
-  if (!isFeatured) {
-    const result = await prisma.product.updateMany({
+  return prisma.$transaction(async (transaction) => {
+    const product = await transaction.product.findUnique({
       where: { id },
-      data: { isFeatured: false },
+      select: {
+        id: true,
+        ownerId: true,
+        name: true,
+        isFeatured: true,
+        isPublished: true,
+      },
     });
-    return result.count > 0;
-  }
-
-  const result = await prisma.product.updateMany({
-    where: { id, isPublished: true },
-    data: { isFeatured: true },
+    if (!product) return false;
+    if (isFeatured && !product.isPublished) throw new ProductNotPublishedError();
+    if (product.isFeatured === isFeatured) return true;
+    await transaction.product.update({
+      where: { id },
+      data: { isFeatured },
+    });
+    await recordMerchantActivityAudit(transaction, {
+      merchantId: product.ownerId,
+      actorId,
+      entityType: "product",
+      entityId: product.id,
+      entityLabel: product.name,
+      action: isFeatured ? "featured_by_admin" : "unfeatured_by_admin",
+      details: {
+        changedFields: ["isFeatured"],
+        changes: createAuditChanges(
+          { isFeatured: product.isFeatured },
+          { isFeatured },
+          ["isFeatured"],
+        ),
+      },
+    });
+    return true;
   });
-  if (result.count > 0) return true;
-
-  const product = await prisma.product.findUnique({
-    where: { id },
-    select: { id: true },
-  });
-  if (!product) return false;
-  throw new ProductNotPublishedError();
 }
 
 export async function setMerchantProductArchivedState(
-  actor: { id: string; role: UserRole },
+  actor: { id: string; role: UserRole; actorId?: string },
   id: string,
   archived: boolean,
 ) {
   if (actor.role !== "seller") throw new AuthorizationDeniedError();
-  const result = await prisma.product.updateMany({
-    where: {
+  return prisma.$transaction(async (transaction) => {
+    const where = {
       id,
       ownerId: actor.id,
       ...(archived ? { archivedAt: null } : { archivedAt: { not: null } }),
-    },
-    data: {
-      archivedAt: archived ? new Date() : null,
-      ...(archived ? { isPublished: false, isFeatured: false } : {}),
-    },
+    };
+    const product = await transaction.product.findFirst({
+      where,
+      select: { id: true, name: true },
+    });
+    if (!product) return false;
+    const result = await transaction.product.updateMany({
+      where,
+      data: {
+        archivedAt: archived ? new Date() : null,
+        ...(archived ? { isPublished: false, isFeatured: false } : {}),
+      },
+    });
+    if (result.count !== 1) return false;
+    await recordMerchantActivityAudit(transaction, {
+      merchantId: actor.id,
+      actorId: actor.actorId ?? actor.id,
+      entityType: "product",
+      entityId: product.id,
+      entityLabel: product.name,
+      action: archived ? "archived" : "restored",
+      details: {
+        changedFields: ["archivedAt", ...(archived ? ["publication"] : [])],
+        changes: createAuditChanges(
+          { archived: !archived },
+          { archived },
+          ["archived"],
+        ),
+      },
+    });
+    return true;
   });
-  return result.count === 1;
 }

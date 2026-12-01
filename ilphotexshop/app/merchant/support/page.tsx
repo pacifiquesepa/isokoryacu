@@ -3,10 +3,12 @@ import { LifeBuoy } from "lucide-react";
 import Link from "next/link";
 import CreateMerchantSupportTicket from "@/components/merchant/create-support-ticket";
 import { getMerchantSupportTickets } from "@/lib/data-access/merchant-portal";
+import { requireMerchantWorkspacePermission } from "@/lib/authorization";
 
 export const metadata: Metadata = { title: "Support Tickets | Merchant portal" };
 
 export default async function MerchantSupportPage() {
+  await requireMerchantWorkspacePermission("support.manage");
   const tickets = await getMerchantSupportTickets();
   return (
     <div className="merchant-page">

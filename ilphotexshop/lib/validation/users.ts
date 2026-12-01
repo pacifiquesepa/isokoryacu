@@ -13,7 +13,14 @@ export const assignableUserRoleSchema = z.enum([
 ]);
 
 export const updateUserRoleSchema = z
-  .object({ role: assignableUserRoleSchema })
+  .object({
+    role: assignableUserRoleSchema,
+    password: z.string().min(1).max(72),
+    totpCode: z
+      .string()
+      .regex(/^[0-9]{6}$/)
+      .optional(),
+  })
   .strict();
 
 export const updateUserProfileSchema = z

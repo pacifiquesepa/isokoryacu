@@ -42,6 +42,7 @@ async function DeviceManagementContent({
         };
         return {
           id: row.id,
+          viewHref: `/super-admin/security/device-management/${encodeURIComponent(row.id)}`,
           cells: [
             `${row.user.name ?? "Unknown"} (${row.user.email})`,
             row.deviceName,

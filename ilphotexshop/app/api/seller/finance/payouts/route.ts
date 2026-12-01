@@ -11,7 +11,7 @@ import { merchantPayoutRequestSchema } from "@/lib/validation/merchant-finance";
 
 export async function POST(request: Request) {
   try {
-    const seller = await requireMerchantWorkspaceUser("canManageFinancialProfile");
+    const seller = await requireMerchantWorkspaceUser("finance.manage");
     const limit = await checkProductMutationLimit(seller.id);
     if (!limit.allowed) return rateLimitResponse(limit, "payout request");
     const body = await parseJsonRequest(request, merchantPayoutRequestSchema);

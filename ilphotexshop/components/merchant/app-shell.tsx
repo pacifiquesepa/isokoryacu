@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { merchantNavSections } from "@/components/merchant/navigation";
+import type { MerchantPermission } from "@/lib/merchant-permissions";
 
 type MerchantAppShellProps = {
   children: ReactNode;
@@ -30,6 +31,7 @@ type MerchantAppShellProps = {
     canManageOrders: boolean;
     canManageStaff: boolean;
     canManageFinancialProfile: boolean;
+    permissions: MerchantPermission[];
   } | null;
 };
 
@@ -55,10 +57,16 @@ export default function MerchantAppShell({
   const [productSearch, setProductSearch] = useState(searchParams.get("q") ?? "");
   const query = searchParams.get("status") ?? "";
   const currentSection =
-    pathname.startsWith("/merchant/products")
+    pathname.startsWith("/merchant/finance")
+      ? "finance"
+      : pathname.startsWith("/merchant/inventory")
+      ? "inventory"
+      : pathname.startsWith("/merchant/products")
       ? "products"
       : pathname.startsWith("/merchant/orders")
         ? "orders"
+        : pathname.startsWith("/merchant/customers")
+          ? "customers"
         : pathname.startsWith("/merchant/shop")
           ? "shop"
         : pathname.startsWith("/merchant/profile")
@@ -113,7 +121,7 @@ export default function MerchantAppShell({
         >
           {mobileOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
-        <form className="merchant-search" onSubmit={handleSearch} role="search">
+        {(!permissions || permissions.isOwner || permissions.permissions.includes("products.view") || permissions.permissions.includes("products.manage")) && <form className="merchant-search" onSubmit={handleSearch} role="search">
           <Search aria-hidden="true" size={18} />
           <input
             aria-label="Search my products"
@@ -131,17 +139,17 @@ export default function MerchantAppShell({
               <X size={15} />
             </button>
           )}
-        </form>
+        </form>}
         <div className="merchant-topbar-actions">
           <Link className="merchant-store-link" href="/">
             <Store size={16} />
             Storefront
             <ArrowUpRight size={14} />
           </Link>
-          <Link className="merchant-new-product" href="/merchant/products/new">
+          {(!permissions || permissions.isOwner || permissions.permissions.includes("products.manage")) && <Link className="merchant-new-product" href="/merchant/products/new">
             <PackagePlus size={16} />
             <span>Add product</span>
-          </Link>
+          </Link>}
         </div>
       </header>
 
@@ -180,28 +188,23 @@ export default function MerchantAppShell({
           <nav aria-label="Merchant sections" className="merchant-nav">
             <p className="merchant-nav-caption">WORKSPACE</p>
             {merchantNavSections
-              .filter((section) => {
-                if (!permissions || permissions.isOwner) return true;
-                if (permissions.role === "support") {
-                  return ["overview", "messages", "customers", "help", "settings", "account"].includes(section.id);
-                }
-                if (permissions.role === "finance") {
-                  return ["overview", "finance", "audit", "settings", "account"].includes(section.id);
-                }
-                if (permissions.role === "operations") {
-                  return ["overview", "products", "inventory", "analytics", "orders", "settings", "account"].includes(section.id);
-                }
-                if (permissions.role === "manager") {
-                  return ["overview", "shop", "products", "orders", "inventory", "customers", "staff", "analytics", "settings", "account"].includes(section.id);
-                }
-                if (section.id === "products" || section.id === "inventory" || section.id === "analytics") {
-                  return permissions.canManageProducts;
-                }
-                if (section.id === "orders") return permissions.canManageOrders;
-                if (section.id === "staff") return permissions.canManageStaff;
-                if (section.id === "finance") return permissions.canManageFinancialProfile;
-                return true;
-              })
+              .map((section) => ({
+                ...section,
+                visibleItems: section.items.filter((item) =>
+                  !permissions ||
+                  permissions.isOwner ||
+                  (item.permission ?? section.permission).some((permission) =>
+                    permissions.permissions.includes(permission),
+                  ),
+                ),
+              }))
+              .filter((section) =>
+                !permissions ||
+                permissions.isOwner ||
+                (section.permission.some((permission) =>
+                  permissions.permissions.includes(permission),
+                ) && section.visibleItems.length > 0),
+              )
               .map((section) => {
               const Icon = section.icon;
               const active = currentSection === section.id;
@@ -230,7 +233,7 @@ export default function MerchantAppShell({
                   </button>
                   {expanded && (
                     <div className="merchant-subnav">
-                      {section.items.map((item) => {
+                      {section.visibleItems.map((item) => {
                         const selected = isActiveHref(
                           pathname,
                           item.href,

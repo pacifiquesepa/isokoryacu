@@ -25,13 +25,15 @@ async function TwoFactorAuthenticationContent({
   return (
     <SecurityRecordsPage
       description="Account enrollment status. Users enable or disable their own authenticator in account security."
-      headers={["Name", "Email", "Role", "Two-factor status"]}
+      headers={["Name", "Email", "Role", "Two-factor status", "Action"]}
       href="/super-admin/security/two-factor-authentication"
       page={data.page}
       pageCount={Math.max(1, Math.ceil(data.total / data.pageSize))}
       query={query}
       rows={data.rows.map((row) => ({
         id: row.id,
+        viewHref: `/super-admin/records/users/${encodeURIComponent(row.id)}`,
+        viewLabel: "View account",
         cells: [
           row.name,
           row.email,

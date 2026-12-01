@@ -18,6 +18,9 @@ export type Product = {
   basePrice?: number;
   commissionAmount?: number;
   previousPrice?: number | null;
+  minimumPrice?: number | null;
+  maximumPrice?: number | null;
+  ownerId?: string | null;
   rating: number;
   reviewCount: number;
   badge?: string | null;

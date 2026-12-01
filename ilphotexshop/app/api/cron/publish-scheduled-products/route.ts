@@ -1,31 +1,24 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { isCronRequestAuthorized, isCronSecretConfigured } from "@/lib/cron-auth";
 import { publishDueScheduledProducts } from "@/lib/data-access/products";
+import { recordScheduledProductsWorkerHeartbeat } from "@/lib/scheduled-products/worker-status";
 
-function isAuthorized(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  const authorization = request.headers.get("authorization");
-  if (!secret || !authorization?.startsWith("Bearer ")) return false;
-
-  const supplied = authorization.slice("Bearer ".length);
-  const expectedHash = createHash("sha256").update(secret).digest();
-  const suppliedHash = createHash("sha256").update(supplied).digest();
-  return timingSafeEqual(expectedHash, suppliedHash);
-}
-
-export async function POST(request: Request) {
-  if (!process.env.CRON_SECRET || process.env.CRON_SECRET.length < 32) {
+async function publishScheduledProducts(request: Request) {
+  if (!isCronSecretConfigured()) {
     return Response.json(
       { error: "Scheduled publishing is not configured" },
       { status: 503 },
     );
   }
-  if (!isAuthorized(request)) {
+  if (!isCronRequestAuthorized(request)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
     const published = await publishDueScheduledProducts();
+    if (request.headers.get("x-scheduled-products-worker") === "true") {
+      await recordScheduledProductsWorkerHeartbeat();
+    }
     if (published > 0) {
       revalidatePath("/");
       revalidatePath("/super-admin/products/scheduled-products");
@@ -41,4 +34,12 @@ export async function POST(request: Request) {
       { status: 500 },
     );
   }
+}
+
+export async function GET(request: Request) {
+  return publishScheduledProducts(request);
+}
+
+export async function POST(request: Request) {
+  return publishScheduledProducts(request);
 }

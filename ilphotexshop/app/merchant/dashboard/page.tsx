@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -21,6 +22,7 @@ import {
 import { getMerchantDashboardData } from "@/lib/data-access/merchant-dashboard";
 import { getMerchantFinanceSummary } from "@/lib/data-access/merchant-finance";
 import AnnouncementFeed from "@/components/announcements/announcement-feed";
+import type { MerchantPermission } from "@/lib/merchant-permissions";
 
 export const metadata: Metadata = {
   title: "Dashboard | Merchant portal",
@@ -185,6 +187,33 @@ async function MerchantDashboardContent() {
   const permissions = authenticatedUser
     ? await getMerchantWorkspacePermissions(authenticatedUser.id)
     : null;
+  const can = (permission: MerchantPermission) =>
+    !permissions || permissions.isOwner || permissions.permissions.includes(permission);
+  if (!can("dashboard.view")) {
+    const destinations: readonly (readonly [MerchantPermission, string])[] = [
+      ["products.view", "/merchant/products"],
+      ["products.manage", "/merchant/products"],
+      ["orders.view", "/merchant/orders"],
+      ["orders.manage", "/merchant/orders"],
+      ["customers.view", "/merchant/customers"],
+      ["inventory.manage", "/merchant/inventory"],
+      ["finance.view", "/merchant/finance"],
+      ["finance.manage", "/merchant/finance"],
+      ["analytics.view", "/merchant/analytics"],
+      ["marketing.manage", "/merchant/promotions"],
+      ["messages.view", "/merchant/messages"],
+      ["messages.manage", "/merchant/messages"],
+      ["staff.manage", "/merchant/staff"],
+      ["shop.manage", "/merchant/shop"],
+      ["audit.view", "/merchant/audit"],
+      ["support.manage", "/merchant/help"],
+      ["profile.manage", "/merchant/profile"],
+      ["settings.manage", "/merchant/settings"],
+    ] as const;
+    const destination = destinations.find(([permission]) => can(permission));
+    if (destination) redirect(destination[1]);
+    throw new Error("This merchant workspace has no accessible sections.");
+  }
   const [dashboard, finance] = await Promise.all([
     getMerchantDashboardData(seller),
     getMerchantFinanceSummary(seller),
@@ -200,6 +229,7 @@ async function MerchantDashboardContent() {
       icon: Package,
       tone: "blue",
       href: "/merchant/products",
+      permission: "products.view",
     },
     {
       label: "Unpublished",
@@ -208,6 +238,7 @@ async function MerchantDashboardContent() {
       icon: PackageCheck,
       tone: "yellow",
       href: "/merchant/products?status=unpublished",
+      permission: "products.view",
     },
     {
       label: "Orders",
@@ -216,6 +247,7 @@ async function MerchantDashboardContent() {
       icon: ShoppingBag,
       tone: "green",
       href: "/merchant/orders",
+      permission: "orders.view",
     },
     {
       label: "Out of stock",
@@ -224,6 +256,7 @@ async function MerchantDashboardContent() {
       icon: Tag,
       tone: "red",
       href: "/merchant/products",
+      permission: "products.view",
     },
     {
       label: "Low-stock alerts",
@@ -232,6 +265,7 @@ async function MerchantDashboardContent() {
       icon: AlertTriangle,
       tone: "red",
       href: "/merchant/inventory",
+      permission: "inventory.manage",
     },
     {
       label: "Available balance",
@@ -240,22 +274,11 @@ async function MerchantDashboardContent() {
       icon: Wallet,
       tone: "green",
       href: "/merchant/finance",
+      permission: "finance.view",
     },
-  ];
+  ] as const;
   const role = permissions?.role ?? "owner";
-  const roleCards = cards.filter((card) => {
-    if (role === "owner" || role === "manager") return true;
-    if (role === "operations") {
-      return ["My products", "Unpublished", "Orders", "Out of stock", "Low-stock alerts"].includes(card.label);
-    }
-    if (role === "finance") {
-      return card.label === "Available balance";
-    }
-    if (role === "support") {
-      return card.label === "Orders";
-    }
-    return true;
-  });
+  const roleCards = cards.filter((card) => can(card.permission));
   const roleTitle: Record<string, string> = {
     owner: "Merchant Owner",
     manager: "Shop Manager",
@@ -269,9 +292,11 @@ async function MerchantDashboardContent() {
       <div className="merchant-page-heading">
         <div>
           <div className="merchant-breadcrumb">Workspace / Overview</div>
-          <h1>{roleTitle[role]} · Welcome, {seller.name}</h1>
+          <h1>{permissions?.customRoleName ?? roleTitle[role]} · Welcome, {seller.name}</h1>
           <p>
-            {role === "owner" || role === "manager"
+            {permissions?.customRoleName
+              ? "Your shop access is limited to the permissions granted by this custom role."
+              : role === "owner" || role === "manager"
               ? "Manage your shop across products, orders, inventory and staff."
               : role === "operations"
                 ? "Manage catalog, stock and order fulfillment activities."
@@ -280,10 +305,10 @@ async function MerchantDashboardContent() {
                   : "Support customers through scoped conversations and orders."}
           </p>
         </div>
-        <Link className="merchant-primary-action" href="/merchant/products/new">
+        {can("products.manage") && <Link className="merchant-primary-action" href="/merchant/products/new">
           <PackageCheck size={17} />
           Add product
-        </Link>
+        </Link>}
       </div>
 
       <AnnouncementFeed userId={seller.id} />
@@ -313,11 +338,11 @@ async function MerchantDashboardContent() {
       <div className="merchant-info-banner" role="note">
         <ClipboardList aria-hidden="true" size={17} />
         Orders are shared across the marketplace. Only order items belonging to
-        your shop are shown here. <Link href="/merchant/finance">View earnings and payouts</Link>.
+        your shop are shown here. {can("finance.view") && <Link href="/merchant/finance">View earnings and payouts</Link>}.
       </div>
 
       <section className="merchant-dashboard-grid">
-        <article className="merchant-panel">
+        {can("orders.view") && <article className="merchant-panel">
           <div className="merchant-panel-heading">
             <div>
               <h2>Order activity</h2>
@@ -328,9 +353,9 @@ async function MerchantDashboardContent() {
             </Link>
           </div>
           <MerchantOrderChart data={orderActivity} />
-        </article>
+        </article>}
 
-        <article className="merchant-panel merchant-catalog-panel">
+        {can("products.view") && <article className="merchant-panel merchant-catalog-panel">
           <div className="merchant-panel-heading">
             <div>
               <h2>Catalog health</h2>
@@ -348,7 +373,7 @@ async function MerchantDashboardContent() {
             published={stats.publishedProducts}
             unpublished={stats.unpublishedProducts}
           />
-          <div className="merchant-best-sellers">
+          {can("analytics.view") && <div className="merchant-best-sellers">
             <h3>Best sellers</h3>
             {bestSellers.length ? (
               <ol className="merchant-best-list">
@@ -367,11 +392,11 @@ async function MerchantDashboardContent() {
                 No order activity yet.
               </div>
             )}
-          </div>
-        </article>
+          </div>}
+        </article>}
       </section>
 
-      <section className="merchant-panel merchant-dashboard-section">
+      {can("orders.view") && <section className="merchant-panel merchant-dashboard-section">
         <div className="merchant-panel-heading">
           <div>
             <h2>Recent orders</h2>
@@ -433,9 +458,9 @@ async function MerchantDashboardContent() {
             <span>Orders containing your products will show up here.</span>
           </div>
         )}
-      </section>
+      </section>}
 
-      <section className="merchant-panel merchant-dashboard-section">
+      {can("products.view") && <section className="merchant-panel merchant-dashboard-section">
         <div className="merchant-panel-heading">
           <div>
             <h2>Recently added products</h2>
@@ -473,7 +498,12 @@ async function MerchantDashboardContent() {
                         <strong>{product.name}</strong>
                       </div>
                     </td>
-                    <td>{numberFormat.format(product.price)} RWF</td>
+                    <td>
+                      {product.minimumPrice !== null &&
+                      product.maximumPrice !== null
+                        ? `Quote only · ${numberFormat.format(product.minimumPrice)}–${numberFormat.format(product.maximumPrice)} RWF`
+                        : `${numberFormat.format(product.price)} RWF`}
+                    </td>
                     <td>{numberFormat.format(product.stockQuantity)}</td>
                     <td>
                       <span className={`merchant-status is-${product.isPublished ? "published" : "unpublished"}`}>
@@ -504,7 +534,7 @@ async function MerchantDashboardContent() {
             </Link>
           </div>
         )}
-      </section>
+      </section>}
 
     </div>
   );

@@ -6,6 +6,8 @@ import SecurityRecordActionButton, {
 export type SecurityRecordRow = {
   id: string;
   cells: string[];
+  viewHref?: string;
+  viewLabel?: string;
   actions?: SecurityRecordAction[];
 };
 
@@ -100,6 +102,14 @@ export default function SecurityRecordsPage({
                       {headers.includes("Action") && (
                         <td>
                           <div className="super-admin-security-actions">
+                            {row.viewHref && (
+                              <Link
+                                className="super-admin-row-action"
+                                href={row.viewHref}
+                              >
+                                {row.viewLabel ?? "View"}
+                              </Link>
+                            )}
                             {row.actions?.map((action) => (
                               <SecurityRecordActionButton action={action} key={action.label} />
                             ))}

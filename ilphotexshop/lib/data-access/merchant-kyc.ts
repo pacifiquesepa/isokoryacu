@@ -43,6 +43,7 @@ export type MerchantKycDetail = {
   businessAddress: string;
   taxId: string | null;
   status: MerchantKycStatus;
+  isReverification: boolean;
   reviewReason: string | null;
   submittedAt: Date;
   reviewedAt: Date | null;
@@ -306,6 +307,12 @@ export async function getSuperAdminMerchantKycDetail(id: string) {
         application."businessAddress",
         application."taxId",
         application."status",
+        EXISTS (
+          SELECT 1
+          FROM "MerchantKycAudit" audit
+          WHERE audit."applicationId" = application."id"
+            AND audit."action" = 'reverification_requested'::"MerchantKycAuditAction"
+        ) AS "isReverification",
         application."reviewReason",
         application."submittedAt",
         application."reviewedAt",

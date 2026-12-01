@@ -2,17 +2,31 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import {
+  isMerchantPermission,
+  MERCHANT_PERMISSION_LABELS,
+} from "@/lib/merchant-permissions";
 
-export default function CreateStaffInvitation() {
+export default function CreateStaffInvitation({
+  customRoles,
+  canAssignOwner,
+}: {
+  customRoles: { id: string; name: string; permissions: string[] }[];
+  canAssignOwner: boolean;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [selectedRole, setSelectedRole] = useState("support");
+  const selectedCustomRole = customRoles.find((role) => `custom:${role.id}` === selectedRole);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
+    const selected = String(formData.get("merchantRole") ?? "support");
+    const customRoleId = selected.startsWith("custom:") ? selected.slice(7) : null;
     setBusy(true);
     setError("");
     setNotice("");
@@ -23,11 +37,12 @@ export default function CreateStaffInvitation() {
         body: JSON.stringify({
           name: String(formData.get("name") ?? ""),
           email: String(formData.get("email") ?? ""),
-          merchantRole: String(formData.get("merchantRole") ?? ""),
-          canManageProducts: formData.get("canManageProducts") === "on",
-          canManageOrders: formData.get("canManageOrders") === "on",
-          canManageStaff: formData.get("canManageStaff") === "on",
-          canManageFinancialProfile: formData.get("canManageFinancialProfile") === "on",
+          merchantRole: customRoleId ? "support" : selected,
+          customRoleId,
+          canManageProducts: !customRoleId && formData.get("canManageProducts") === "on",
+          canManageOrders: !customRoleId && formData.get("canManageOrders") === "on",
+          canManageStaff: !customRoleId && formData.get("canManageStaff") === "on",
+          canManageFinancialProfile: !customRoleId && formData.get("canManageFinancialProfile") === "on",
         }),
       });
       const result = await response.json().catch(() => null) as
@@ -35,6 +50,7 @@ export default function CreateStaffInvitation() {
         | null;
       if (!response.ok) throw new Error(result?.error ?? "Invitation could not be created.");
       form.reset();
+      setSelectedRole("support");
       setNotice("Invitation created. Secure acceptance link: " + (result?.acceptUrl ?? ""));
       router.refresh();
     } catch (caught) {
@@ -50,16 +66,29 @@ export default function CreateStaffInvitation() {
       <label>Email<input name="email" maxLength={254} required type="email" /></label>
       <label>
         Role
-        <select name="merchantRole" defaultValue="support">
-          <option value="owner">Shop owner</option>
+        <select
+          name="merchantRole"
+          onChange={(event) => setSelectedRole(event.target.value)}
+          value={selectedRole}
+        >
+          {canAssignOwner && <option value="owner">Shop owner</option>}
           <option value="manager">Shop manager</option>
           <option value="operations">Operations</option>
           <option value="support">Customer support</option>
           <option value="finance">Accountant</option>
+          {customRoles.map((role) => <option key={role.id} value={`custom:${role.id}`}>{role.name} (custom)</option>)}
         </select>
       </label>
-      <fieldset>
-        <legend>Permissions</legend>
+      <fieldset disabled={selectedRole.startsWith("custom:")}>
+        <legend>{selectedRole.startsWith("custom:") ? "Permissions from selected custom role" : "Permissions"}</legend>
+        {selectedCustomRole && (
+          <p>
+            {selectedCustomRole.permissions
+              .filter(isMerchantPermission)
+              .map((permission) => MERCHANT_PERMISSION_LABELS[permission])
+              .join(", ")}
+          </p>
+        )}
         <label><input name="canManageProducts" type="checkbox" /> Manage products</label>
         <label><input name="canManageOrders" type="checkbox" /> Manage orders</label>
         <label><input name="canManageStaff" type="checkbox" /> Manage staff</label>

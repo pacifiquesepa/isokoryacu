@@ -34,6 +34,7 @@ async function SecurityAlertsContent({
       query={query}
       rows={data.rows.map((row) => ({
         id: row.id,
+        viewHref: `/super-admin/security/security-alerts/${encodeURIComponent(row.id)}`,
         cells: [
           row.title,
           row.description,

@@ -2,12 +2,14 @@ import Link from "next/link";
 import {
   BarChart3,
   Eye,
+  MapPin,
   Package,
   ShoppingBag,
   Store,
   Users,
 } from "lucide-react";
 import SuperAdminAnalyticsReportExports from "@/components/super-admin/analytics-report-exports";
+import SuperAdminLocationMap from "@/components/super-admin/location-map";
 import type {
   AnalyticsMetric,
   SuperAdminAnalyticsReport,
@@ -23,7 +25,7 @@ function MetricCard({ metric }: { metric: AnalyticsMetric }) {
       href={metric.href}
     >
       <span>{metric.label}</span>
-      <strong>{numberFormat.format(metric.value)}</strong>
+      <strong>{metric.displayValue ?? numberFormat.format(metric.value)}</strong>
       <small>{metric.detail}</small>
     </Link>
   );
@@ -222,6 +224,8 @@ export default function SuperAdminAnalyticsReport({
   actionPath: string;
   dateRangeError?: string | null;
 }) {
+  const reportForExport = { ...report, mapLocations: undefined };
+
   return (
     <div className="super-admin-analytics-page">
       <div className="super-admin-page-heading">
@@ -282,6 +286,26 @@ export default function SuperAdminAnalyticsReport({
         {report.notice}
       </div>
 
+      {report.mapLocations && (
+        <section
+          aria-label="Geographic analytics map"
+          className="super-admin-panel super-admin-location-map-panel"
+        >
+          <div className="super-admin-panel-heading">
+            <div>
+              <h2><MapPin aria-hidden="true" size={18} /> Recorded locations</h2>
+              <p>{report.mapLocations.length.toLocaleString("en-RW")} mapped points</p>
+            </div>
+          </div>
+          <div className="super-admin-location-map-legend" aria-label="Map marker types">
+            <span><i className="is-delivery" /> Deliveries</span>
+            <span><i className="is-shop" /> Shops</span>
+            <span><i className="is-merchant" /> KYC business locations</span>
+          </div>
+          <SuperAdminLocationMap locations={report.mapLocations} />
+        </section>
+      )}
+
       {(report.activity || report.categories) && (
         <section aria-label="Analytics charts" className="super-admin-analytics-charts">
           {report.activity && (
@@ -318,7 +342,7 @@ export default function SuperAdminAnalyticsReport({
             <h2><ReportIcon title={report.title} /> {report.title} records</h2>
             <p>Latest {report.rows.length} records available</p>
           </div>
-          <SuperAdminAnalyticsReportExports report={report} />
+          <SuperAdminAnalyticsReportExports report={reportForExport} />
         </div>
         {report.rows.length ? (
           <div className="super-admin-analytics-table-wrap">

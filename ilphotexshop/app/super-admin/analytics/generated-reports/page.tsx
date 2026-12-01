@@ -46,6 +46,12 @@ const availableReports = [
     description:
       "Current product counts and catalog share by supported category.",
   },
+  {
+    title: "Most Viewed Products",
+    href: "/super-admin/analytics/most-viewed-products",
+    description:
+      "Recorded storefront product views within the selected date range.",
+  },
 ];
 
 type GeneratedReportsPageProps = {

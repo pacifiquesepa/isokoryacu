@@ -12,6 +12,7 @@ import {
   Star,
 } from "lucide-react";
 import type { Product } from "@/data/products";
+import RequestProductQuote from "@/components/marketplace/request-product-quote";
 import {
   formatMoney,
   translate,
@@ -37,6 +38,11 @@ export default function ProductCard({
   const [isFavorite, setIsFavorite] = useState(false);
   const copy = translateProduct(product, language);
   const isOutOfStock = product.stockQuantity === 0;
+  const quoteOnly =
+    product.minimumPrice !== null &&
+    product.minimumPrice !== undefined &&
+    product.maximumPrice !== null &&
+    product.maximumPrice !== undefined;
   const t = (key: Parameters<typeof translate>[1]) => translate(language, key);
 
   async function recordView() {
@@ -149,11 +155,16 @@ export default function ProductCard({
         </div>
         <div className="product-card-bottom">
           <div className="product-prices">
-            <strong>{formatMoney(product.price, language)}</strong>
+            <strong>
+              {product.minimumPrice != null &&
+              product.maximumPrice != null
+                ? `${formatMoney(product.minimumPrice, language)} – ${formatMoney(product.maximumPrice, language)}`
+                : formatMoney(product.price, language)}
+            </strong>
             {product.previousPrice && (
               <del>{formatMoney(product.previousPrice, language)}</del>
             )}
-            {product.commissionAmount ? (
+            {!quoteOnly && product.commissionAmount ? (
               <small className="product-fee-note">
                 Platform fee included · {formatMoney(product.commissionAmount, language)}
               </small>
@@ -164,29 +175,39 @@ export default function ProductCard({
             <span>{t(isOutOfStock ? "outOfStock" : "inStock")}</span>
           </div>
           <div className="product-purchase-actions">
-            <button
-              className="buy-now-button"
-              type="button"
-              onClick={() => onBuyNow(product)}
-              disabled={isOutOfStock}
-              aria-label={t("buyNowProduct").replace("{product}", copy.name)}
-            >
-              <ShoppingBag size={14} />
-              <span>{t("buyNow")}</span>
-            </button>
-            <button
-              className="add-to-cart-button"
-              type="button"
-              onClick={() => onAddToCart(product)}
-              disabled={isOutOfStock}
-              aria-label={translate(language, "addProduct").replace(
-                "{product}",
-                copy.name,
-              )}
-            >
-              <ShoppingCart size={15} />
-              <span>{t("addToCart")}</span>
-            </button>
+            {quoteOnly ? (
+              <RequestProductQuote
+                language={language}
+                productId={product.id}
+                productName={copy.name}
+              />
+            ) : (
+              <>
+                <button
+                  className="buy-now-button"
+                  type="button"
+                  onClick={() => onBuyNow(product)}
+                  disabled={isOutOfStock}
+                  aria-label={t("buyNowProduct").replace("{product}", copy.name)}
+                >
+                  <ShoppingBag size={14} />
+                  <span>{t("buyNow")}</span>
+                </button>
+                <button
+                  className="add-to-cart-button"
+                  type="button"
+                  onClick={() => onAddToCart(product)}
+                  disabled={isOutOfStock}
+                  aria-label={translate(language, "addProduct").replace(
+                    "{product}",
+                    copy.name,
+                  )}
+                >
+                  <ShoppingCart size={15} />
+                  <span>{t("addToCart")}</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>

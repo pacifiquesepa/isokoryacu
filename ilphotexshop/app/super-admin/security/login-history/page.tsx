@@ -28,13 +28,14 @@ async function LoginHistoryContent({
   return (
     <SecurityRecordsPage
       description="Recorded successful, failed, and blocked sign-in events."
-      headers={["Email", "Account", "Outcome", "Reason", "IP address", "Device", "Time"]}
+      headers={["Email", "Account", "Outcome", "Reason", "IP address", "Device", "Time", "Action"]}
       href="/super-admin/security/login-history"
       page={data.page}
       pageCount={Math.max(1, Math.ceil(data.total / data.pageSize))}
       query={query}
       rows={data.rows.map((row) => ({
         id: row.id,
+        viewHref: `/super-admin/security/login-history/${encodeURIComponent(row.id)}`,
         cells: [
           row.email,
           row.user?.name ?? "Unknown account",

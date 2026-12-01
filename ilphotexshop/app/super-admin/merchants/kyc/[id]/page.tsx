@@ -43,8 +43,12 @@ async function MerchantKycDetailContent({
 
   const application = await getSuperAdminMerchantKycDetail(parsedId.data);
   if (!application) notFound();
-  const title = `Merchant application: ${application.businessName}`;
+  const recordType = application.isReverification
+    ? "Business re-verification"
+    : "Merchant application";
+  const title = `${recordType}: ${application.businessName}`;
   const fields = [
+    { label: "Verification type", value: recordType },
     { label: "Applicant", value: application.applicantName },
     { label: "Account email", value: application.applicantEmail },
     { label: "Business name", value: application.businessName },
@@ -68,7 +72,7 @@ async function MerchantKycDetailContent({
           <div className="super-admin-breadcrumb">
             Workspace / Merchant Management / Verification / Application
           </div>
-          <h1>{application.businessName}</h1>
+          <h1>{recordType}: {application.businessName}</h1>
           <p>{application.applicantName} · {application.applicantEmail}</p>
         </div>
         <Link className="super-admin-back-action" href="/super-admin/merchants/pending-applications">
@@ -110,7 +114,10 @@ async function MerchantKycDetailContent({
           <p>Documents are downloaded through a super-admin-only endpoint and are never publicly linked.</p>
         </section>
         {application.status === "pending" && (
-          <MerchantKycReviewActions applicationId={application.id} />
+          <MerchantKycReviewActions
+            applicationId={application.id}
+            isReverification={application.isReverification}
+          />
         )}
         <SuperAdminRecordActions
           fields={fields}

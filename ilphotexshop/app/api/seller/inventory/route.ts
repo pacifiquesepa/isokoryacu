@@ -9,7 +9,7 @@ import { merchantStockAdjustmentSchema } from "@/lib/validation/merchant-invento
 
 export async function POST(request: Request) {
   try {
-    const seller = await requireMerchantWorkspaceUser("canManageProducts");
+    const seller = await requireMerchantWorkspaceUser("inventory.manage");
     const limit = await checkProductMutationLimit(seller.id);
     if (!limit.allowed) return rateLimitResponse(limit, "inventory adjustment");
     const body = await parseJsonRequest(request, merchantStockAdjustmentSchema);

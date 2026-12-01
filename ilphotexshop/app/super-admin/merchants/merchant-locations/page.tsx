@@ -3,10 +3,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Building2, MapPin, Search } from "lucide-react";
 import SuperAdminCsvExportButton from "@/components/super-admin/csv-export-button";
+import SuperAdminLocationMap from "@/components/super-admin/location-map";
 import {
   getSuperAdminMerchantLocations,
   MERCHANT_LOCATION_PAGE_SIZE,
 } from "@/lib/data-access/super-admin-merchant-locations";
+import type { GeocodedMapPoint } from "@/lib/geocoding/types";
+import { geocodeMerchantLocation } from "./actions";
 
 export const metadata: Metadata = {
   title: "Merchant Locations | ILPhotoX Shop",
@@ -16,7 +19,11 @@ export const metadata: Metadata = {
 export default async function MerchantLocationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string | string[]; page?: string | string[] }>;
+  searchParams: Promise<{
+    q?: string | string[];
+    page?: string | string[];
+    geocode?: string | string[];
+  }>;
 }) {
   const params = await searchParams;
   const query = (Array.isArray(params.q) ? params.q[0] : params.q ?? "")
@@ -27,8 +34,62 @@ export default async function MerchantLocationsPage({
   const page = Number.isSafeInteger(parsedPage) && parsedPage > 0
     ? Math.min(parsedPage, 1000)
     : 1;
+  const geocodeStatus = Array.isArray(params.geocode)
+    ? params.geocode[0]
+    : params.geocode;
   const data = await getSuperAdminMerchantLocations(query, page);
   const pageCount = Math.max(1, Math.ceil(data.locationCount / MERCHANT_LOCATION_PAGE_SIZE));
+  const mapLocations: GeocodedMapPoint[] = data.locations.flatMap((location) =>
+    location.latitude !== null && location.longitude !== null
+      ? [{
+          id: location.id,
+          label: location.address,
+          latitude: location.latitude,
+          longitude: location.longitude,
+          kind: "merchant",
+        }]
+      : [],
+  );
+  const geocodeMessages: Record<string, { message: string; error?: boolean }> = {
+    success: { message: "Coordinates saved for this submitted address." },
+    already_geocoded: { message: "This address already has saved coordinates." },
+    not_found: {
+      message: "Photon did not find a matching address in Rwanda. Check the submitted address.",
+      error: true,
+    },
+    provider_error: {
+      message: "Photon could not be reached or returned invalid data. Try again later.",
+      error: true,
+    },
+    address_changed: {
+      message: "The submitted address changed during lookup. Reload and try again.",
+      error: true,
+    },
+    record_not_found: {
+      message: "The merchant application is no longer available. Reload the page.",
+      error: true,
+    },
+    invalid_record: { message: "The selected merchant application is invalid.", error: true },
+    consent_required: {
+      message: "Confirm that this address may be sent to Photon before geocoding.",
+      error: true,
+    },
+    rate_limited: {
+      message: "Too many geocoding requests. Wait a minute before trying again.",
+      error: true,
+    },
+    rate_limit_unconfigured: {
+      message: "Geocoding is disabled in production until the shared rate limiter is configured.",
+      error: true,
+    },
+    rate_limit_unavailable: {
+      message: "The shared rate limiter is unavailable, so no Photon request was sent.",
+      error: true,
+    },
+  };
+  const geocodeMessage = geocodeStatus
+    ? geocodeMessages[geocodeStatus]
+    : undefined;
 
   if (page > pageCount) {
     const search = new URLSearchParams();
@@ -69,6 +130,7 @@ export default async function MerchantLocationsPage({
       <section aria-label="Merchant location totals" className="super-admin-records-summary">
         {[
           ["Matching addresses", data.locationCount],
+          ["Geocoded addresses", data.geocodedLocationCount],
           ["Business applications", data.businessCount],
           ["Approved merchants", data.approvedCount],
           ["Pending applications", data.pendingCount],
@@ -81,10 +143,35 @@ export default async function MerchantLocationsPage({
       </section>
 
       <p className="super-admin-data-note" role="note">
-        Addresses come from merchant KYC submissions and are not geocoded or
-        verified. No third-party map is used. Rejected applicant data is omitted
+        Geocoding is optional and only runs after a Super Admin confirms it for
+        one address. That address is sent to Photon (Komoot) to find approximate
+        Rwanda coordinates; results must be checked before being treated as
+        verified. The map uses OpenStreetMap tiles and attribution. Photon&apos;s
+        public demo may throttle heavy use. Rejected applicant data is omitted
         because it is erased after rejection.
       </p>
+
+      {geocodeMessage && (
+        <p
+          className={geocodeMessage.error ? "super-admin-location-error" : "super-admin-location-success"}
+          role={geocodeMessage.error ? "alert" : "status"}
+        >
+          {geocodeMessage.message}
+        </p>
+      )}
+
+      <section className="super-admin-panel super-admin-location-map-panel">
+        <div className="super-admin-panel-heading">
+          <div>
+            <h2>Geocoded locations on map</h2>
+            <p>
+              Showing {mapLocations.length.toLocaleString("en-RW")} saved
+              coordinates from this page
+            </p>
+          </div>
+        </div>
+        <SuperAdminLocationMap locations={mapLocations} />
+      </section>
 
       <section className="super-admin-panel super-admin-records-panel">
         <div className="super-admin-records-toolbar">
@@ -136,12 +223,33 @@ export default async function MerchantLocationsPage({
                       <td>{location.approvedCount.toLocaleString("en-RW")}</td>
                       <td>{location.pendingCount.toLocaleString("en-RW")}</td>
                       <td>
-                        <Link
-                          className="super-admin-view-action"
-                          href={`/super-admin/merchants/business-information?q=${encodeURIComponent(location.address)}`}
-                        >
-                          <Building2 aria-hidden="true" size={15} /> View businesses
-                        </Link>
+                        <div className="super-admin-location-row-actions">
+                          <Link
+                            className="super-admin-view-action"
+                            href={`/super-admin/merchants/business-information?q=${encodeURIComponent(location.address)}`}
+                          >
+                            <Building2 aria-hidden="true" size={15} /> View businesses
+                          </Link>
+                          {location.latitude !== null && location.longitude !== null ? (
+                            <span className="super-admin-geocoded-status">
+                              Coordinates saved
+                            </span>
+                          ) : (
+                            <form
+                              action={geocodeMerchantLocation}
+                              className="super-admin-geocode-form"
+                            >
+                              <input name="applicationId" type="hidden" value={location.id} />
+                              <input name="q" type="hidden" value={query} />
+                              <input name="page" type="hidden" value={data.page} />
+                              <label>
+                                <input name="consent" required type="checkbox" value="yes" />
+                                Send this address to Photon
+                              </label>
+                              <button type="submit">Geocode address</button>
+                            </form>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

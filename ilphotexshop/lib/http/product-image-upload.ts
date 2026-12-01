@@ -27,6 +27,8 @@ function getTextField(form: FormData, name: string) {
 
 export function getProductFormFields(form: FormData) {
   const previousPrice = getTextField(form, "previousPrice").trim();
+  const minimumPrice = getTextField(form, "minimumPrice").trim();
+  const maximumPrice = getTextField(form, "maximumPrice").trim();
   const lowStockThreshold = getTextField(form, "lowStockThreshold").trim();
   const specifications = getTextField(form, "specifications").trim();
   let parsedSpecifications: unknown = null;
@@ -54,6 +56,8 @@ export function getProductFormFields(form: FormData) {
       category: getTextField(form, "category"),
       price: Number(getTextField(form, "price")),
       previousPrice: previousPrice ? Number(previousPrice) : null,
+      minimumPrice: minimumPrice ? Number(minimumPrice) : null,
+      maximumPrice: maximumPrice ? Number(maximumPrice) : null,
       location: getTextField(form, "location").trim(),
       stockQuantity: Number(getTextField(form, "stockQuantity")),
       lowStockThreshold: lowStockThreshold ? Number(lowStockThreshold) : null,
@@ -158,6 +162,7 @@ function getImageMimeType(bytes: Uint8Array): UploadedProductImage["mimeType"] |
 export function readProductImageUpload(
   value: FormDataEntryValue | null,
   required: true,
+  maxMb?: number,
 ): Promise<
   | { ok: true; image: UploadedProductImage }
   | { ok: false; error: string }
@@ -165,10 +170,12 @@ export function readProductImageUpload(
 export function readProductImageUpload(
   value: FormDataEntryValue | null,
   required: false,
+  maxMb?: number,
 ): Promise<ProductImageUploadResult>;
 export async function readProductImageUpload(
   value: FormDataEntryValue | null,
   required: boolean,
+  maxMb = 5,
 ): Promise<ProductImageUploadResult> {
   if (
     value === null ||
@@ -181,10 +188,11 @@ export async function readProductImageUpload(
   if (!(value instanceof File)) {
     return { ok: false, error: "Invalid product image" };
   }
-  if (!value.size || value.size > maxProductImageBytes) {
+  const effectiveMaxBytes = maxMb * 1024 * 1024;
+  if (!value.size || value.size > effectiveMaxBytes) {
     return {
       ok: false,
-      error: "Product image must be smaller than or equal to 5 MB",
+      error: `Product image must be smaller than or equal to ${maxMb} MB`,
     };
   }
 
@@ -203,6 +211,7 @@ export async function readProductImageUpload(
 export async function readProductImageUploads(
   values: FormDataEntryValue[],
   required: boolean,
+  maxMb = 5,
 ): Promise<ProductImagesUploadResult> {
   const selected = values.filter(
     (value) => !(value instanceof File && value.size === 0 && value.name === ""),
@@ -218,7 +227,7 @@ export async function readProductImageUploads(
   }
 
   const results = await Promise.all(
-    selected.map((value) => readProductImageUpload(value, true)),
+    selected.map((value) => readProductImageUpload(value, true, maxMb)),
   );
   const invalid = results.find((result) => !result.ok);
   if (invalid && !invalid.ok) return invalid;

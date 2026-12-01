@@ -43,6 +43,16 @@ export async function POST(request: Request) {
 
   const passwordHash = await bcrypt.hash(body.data.password, 12);
   const user = await prisma.$transaction(async (transaction) => {
+    if (invitation.customRoleId && invitation.merchantId) {
+      const customRole = await transaction.merchantCustomRole.findFirst({
+        where: {
+          id: invitation.customRoleId,
+          merchantId: invitation.merchantId,
+        },
+        select: { id: true },
+      });
+      if (!customRole) throw new Error("The invitation custom role is invalid for this merchant.");
+    }
     const created = await transaction.user.create({
       data: {
         name: invitation.name,
@@ -64,6 +74,7 @@ export async function POST(request: Request) {
           canManageOrders: invitation.canManageOrders,
           canManageStaff: invitation.canManageStaff,
           canManageFinancialProfile: invitation.canManageFinancialProfile,
+          customRoleId: invitation.customRoleId,
         },
       });
     }

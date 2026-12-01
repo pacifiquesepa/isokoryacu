@@ -1,14 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RotateCcw } from "lucide-react";
-import { requireMerchantWorkspacePermission, requireMerchantPageUser } from "@/lib/authorization";
+import {
+  getMerchantWorkspacePermissions,
+  requireMerchantWorkspacePermission,
+  requireMerchantPageUser,
+} from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
+import MerchantRefundActions from "@/components/merchant/refund-actions";
 
 export const metadata: Metadata = { title: "Return Requests | Merchant portal" };
 const dateFormat = new Intl.DateTimeFormat("en-RW", { dateStyle: "medium", timeZone: "UTC" });
 
 export default async function MerchantReturnsPage() {
-  await requireMerchantWorkspacePermission("canManageOrders");
+  const actor = await requireMerchantWorkspacePermission("orders.view");
+  const permissions = await getMerchantWorkspacePermissions(actor.id);
+  const canManage = Boolean(permissions?.isOwner || permissions?.permissions.includes("orders.manage"));
   const merchant = await requireMerchantPageUser();
   const refunds = await prisma.orderRefund.findMany({
     where: { order: { items: { some: { sellerId: merchant.id } } } },
@@ -43,7 +50,12 @@ export default async function MerchantReturnsPage() {
                     <td>{refund.reason}</td>
                     <td><span className={`merchant-status is-${refund.status}`}>{refund.status}</span></td>
                     <td>{dateFormat.format(refund.createdAt)}</td>
-                    <td><Link className="merchant-table-action" href={`/merchant/orders/${encodeURIComponent(refund.orderId)}`}>View</Link></td>
+                    <td>
+                      <div className="merchant-resolution-actions">
+                        {canManage && <MerchantRefundActions refundId={refund.id} status={refund.status} />}
+                        <Link className="merchant-table-action" href={`/merchant/orders/${encodeURIComponent(refund.orderId)}`}>View</Link>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { getMerchantCommunicationData } from "@/lib/data-access/merchant-portal";
+import { requireMerchantWorkspacePermission } from "@/lib/authorization";
 
 export const metadata: Metadata = { title: "Messages | Merchant portal" };
 
 export default async function MerchantMessagesPage() {
+  await requireMerchantWorkspacePermission("messages.view");
   const { conversations } = await getMerchantCommunicationData();
   return (
     <div className="merchant-page">

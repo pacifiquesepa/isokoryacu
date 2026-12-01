@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { requireSuperAdminPageUser } from "@/lib/authorization";
 import { InvalidProductScheduleError } from "@/lib/data-access/products";
 import { prisma } from "@/lib/prisma";
+import { userIdSchema } from "@/lib/validation/users";
 
 export const SUPER_ADMIN_PRODUCT_MANAGEMENT_PAGE_SIZE = 20;
 
@@ -355,6 +356,27 @@ export async function getSuperAdminProductReports(query: string, page: number) {
     prisma.productReport.count({ where: { status: "dismissed" } }),
   ]);
   return { rows, total, page: safePage, pageSize: SUPER_ADMIN_PRODUCT_MANAGEMENT_PAGE_SIZE, pending, reviewed, dismissed };
+}
+
+export async function getSuperAdminProductReportDetail(reportId: string) {
+  await requireSuperAdminPageUser("/super-admin/products/reported-products");
+  const parsedId = userIdSchema.safeParse(reportId);
+  if (!parsedId.success) return null;
+
+  return prisma.productReport.findUnique({
+    where: { id: parsedId.data },
+    select: {
+      id: true,
+      reason: true,
+      status: true,
+      createdAt: true,
+      reviewNote: true,
+      reviewedAt: true,
+      product: { select: { id: true, name: true, seller: true } },
+      reporter: { select: { id: true, name: true } },
+      reviewedBy: { select: { id: true, name: true } },
+    },
+  });
 }
 
 export async function reviewProductReport(

@@ -1,0 +1,7 @@
+ALTER TABLE "SystemSettings"
+ADD COLUMN "supportPhone" VARCHAR(32) NOT NULL DEFAULT '+250788390989',
+ADD COLUMN "supportEmail" VARCHAR(254) NOT NULL DEFAULT 'support@ilphotoxshop.com',
+ADD COLUMN "whatsappNumber" VARCHAR(32) NOT NULL DEFAULT '250736494012',
+ADD COLUMN "liveChatEnabled" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN "supportHours" VARCHAR(160) NOT NULL DEFAULT 'Monday-Friday, 8:00-18:00',
+ADD COLUMN "helpCenterUrl" VARCHAR(500) NOT NULL DEFAULT '/support/all-in-one';

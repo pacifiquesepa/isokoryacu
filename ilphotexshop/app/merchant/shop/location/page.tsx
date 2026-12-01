@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { MapPin } from "lucide-react";
 import MerchantShopForm from "@/components/merchant/shop-form";
-import { requireMerchantPageUser } from "@/lib/authorization";
+import { requireMerchantPageUser, requireMerchantWorkspacePermission } from "@/lib/authorization";
 import { getMerchantShopProfile } from "@/lib/data-access/merchant-shop";
 
 export const metadata: Metadata = { title: "Shop Location | Merchant portal" };
@@ -18,6 +18,7 @@ export default function MerchantShopLocationPage() {
 
 async function MerchantShopLocationContent() {
   const merchant = await requireMerchantPageUser("/merchant/shop/location");
+  await requireMerchantWorkspacePermission("shop.manage");
   const profile = await getMerchantShopProfile(merchant);
   return (
     <div className="merchant-page">
@@ -30,7 +31,7 @@ async function MerchantShopLocationContent() {
         <Link className="merchant-secondary-action" href="/merchant/shop">View profile</Link>
       </div>
       <section className="merchant-panel merchant-form-panel merchant-shop-panel">
-        <MerchantShopForm profile={profile} />
+        <MerchantShopForm profile={profile} section="location" />
       </section>
     </div>
   );

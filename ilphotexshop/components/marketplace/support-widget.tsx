@@ -10,7 +10,7 @@ import {
   Send,
   X,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 type SupportLanguage = "en" | "fr" | "rw";
 type SupportCategory =
@@ -142,7 +142,35 @@ export default function SupportWidget({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reference, setReference] = useState("");
+  const [support, setSupport] = useState({
+    whatsappNumber: "250736494012",
+    liveChatEnabled: true,
+  });
   const text = copy[language];
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/system/support", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        const payload = (await response.json()) as
+          | {
+              support?: {
+                whatsappNumber: string;
+                liveChatEnabled: boolean;
+              };
+            }
+          | null;
+        return payload?.support ?? null;
+      })
+      .then((values) => {
+        if (active && values) setSupport(values);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function reset() {
     setStep(1);
@@ -415,16 +443,18 @@ export default function SupportWidget({
             )}
           </button>
         )}
-        <a
-          aria-label="Chat with us on WhatsApp"
-          className="support-widget-whatsapp"
-          href="https://wa.me/250736494012"
-          rel="noopener noreferrer"
-          target="_blank"
-          title="Chat on WhatsApp"
-        >
-          <MessageCircle size={27} />
-        </a>
+        {support.liveChatEnabled && (
+          <a
+            aria-label="Chat with us on WhatsApp"
+            className="support-widget-whatsapp"
+            href={`https://wa.me/${support.whatsappNumber.replace(/[^\d]/g, "")}`}
+            rel="noopener noreferrer"
+            target="_blank"
+            title="Chat on WhatsApp"
+          >
+            <MessageCircle size={27} />
+          </a>
+        )}
         <button
           aria-expanded={open}
           aria-label={open ? "Close support chat" : text.open}

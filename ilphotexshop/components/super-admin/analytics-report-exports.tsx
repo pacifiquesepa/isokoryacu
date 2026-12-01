@@ -28,7 +28,7 @@ export function getCsvRows(report: SuperAdminAnalyticsReport) {
     ["Metric", "Value", "Details"],
     ...report.metrics.map((metric) => [
       metric.label,
-      String(metric.value),
+      metric.displayValue ?? String(metric.value),
       metric.detail,
     ]),
     [],
@@ -100,7 +100,7 @@ export function createPdf(report: SuperAdminAnalyticsReport) {
   pdf.setFontSize(8);
   for (const metric of report.metrics) {
     const lines = pdf.splitTextToSize(
-      `${metric.label}: ${metric.value.toLocaleString("en-RW")} — ${metric.detail}`,
+      `${metric.label}: ${metric.displayValue ?? metric.value.toLocaleString("en-RW")} — ${metric.detail}`,
       contentWidth,
     );
     if (y + lines.length * 4 > pageHeight - margin) {
@@ -298,7 +298,7 @@ export function createExcelWorkbook(report: SuperAdminAnalyticsReport) {
         ["Metric", "Value", "Details"],
         ...report.metrics.map((metric) => [
           metric.label,
-          metric.value,
+          metric.displayValue ?? metric.value,
           metric.detail,
         ]),
       ],

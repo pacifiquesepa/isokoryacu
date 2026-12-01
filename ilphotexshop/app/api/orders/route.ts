@@ -2,6 +2,7 @@ import {
   createCustomerOrder,
   IdempotencyKeyReuseError,
   OrderInventoryUnavailableError,
+  QuoteRequiredProductOrderError,
   OrderSubtotalTooLargeError,
   getCustomerOrders,
 } from "@/lib/data-access/orders";
@@ -91,6 +92,12 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof OrderInventoryUnavailableError) {
       return Response.json({ error: "Product stock is unavailable" }, { status: 409 });
+    }
+    if (error instanceof QuoteRequiredProductOrderError) {
+      return Response.json(
+        { error: "Contact the shop to receive a price quote before ordering this product" },
+        { status: 409 },
+      );
     }
     if (error instanceof OrderSubtotalTooLargeError) {
       return Response.json({ error: "Order subtotal is too large" }, { status: 400 });

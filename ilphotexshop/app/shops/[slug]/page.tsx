@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { BadgeCheck, Clock3, Mail, MapPin, Phone, Store } from "lucide-react";
+import RequestProductQuote from "@/components/marketplace/request-product-quote";
 import { getPublicMerchantShopBySlug } from "@/lib/data-access/merchant-shop";
 
 export const metadata: Metadata = {
@@ -138,7 +139,12 @@ async function PublicShopContent({
                   <div className="public-shop-product-copy">
                     <span>{product.categoryInfo.name}</span>
                     <h3>{product.name}</h3>
-                    <strong>{priceFormat.format(product.price)}</strong>
+                    <strong>
+                      {product.minimumPrice !== null &&
+                      product.maximumPrice !== null
+                        ? `${priceFormat.format(product.minimumPrice)} – ${priceFormat.format(product.maximumPrice)}`
+                        : priceFormat.format(product.price)}
+                    </strong>
                     {product.previousPrice !== null &&
                       product.previousPrice > product.price && (
                         <del>{priceFormat.format(product.previousPrice)}</del>
@@ -146,6 +152,14 @@ async function PublicShopContent({
                     <small>
                       {product.stockQuantity > 0 ? "In stock" : "Out of stock"}
                     </small>
+                    {product.minimumPrice !== null &&
+                      product.maximumPrice !== null && (
+                        <RequestProductQuote
+                          language="en"
+                          productId={product.id}
+                          productName={product.name}
+                        />
+                      )}
                   </div>
                 </article>
               ))}

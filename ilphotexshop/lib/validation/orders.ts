@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MerchantFulfillmentStatus } from "@prisma/client";
 import { productIdSchema } from "@/lib/validation/products";
 
 export const orderStatusSchema = z.enum([
@@ -35,6 +36,7 @@ const orderItemSchema = z
 
 export const createOrderSchema = z
   .object({
+    cartSessionId: z.string().uuid().optional(),
     couponCode: z
       .string()
       .trim()
@@ -123,6 +125,44 @@ export const updateOrderStatusSchema = z
     status: orderStatusSchema,
   })
   .strict();
+
+export const merchantFulfillmentSchema = z
+  .object({
+    status: z.enum([
+      MerchantFulfillmentStatus.confirmed,
+      MerchantFulfillmentStatus.processing,
+      MerchantFulfillmentStatus.ready_for_delivery,
+      MerchantFulfillmentStatus.shipped,
+      MerchantFulfillmentStatus.delivered,
+      MerchantFulfillmentStatus.cancelled,
+    ]),
+    carrier: z.string().trim().min(2).max(160).optional(),
+    trackingNumber: z.string().trim().min(2).max(160).optional(),
+    notes: z.string().trim().max(500).optional(),
+  })
+  .strict()
+  .superRefine((input, context) => {
+    if (
+      input.status === MerchantFulfillmentStatus.shipped &&
+      (!input.carrier || !input.trackingNumber)
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "Carrier and tracking number are required when shipping",
+        path: ["trackingNumber"],
+      });
+    }
+    if (
+      input.status !== MerchantFulfillmentStatus.shipped &&
+      (input.carrier !== undefined || input.trackingNumber !== undefined)
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "Shipment details can only be provided when marking an order shipped",
+        path: ["status"],
+      });
+    }
+  });
 
 export const orderShipmentSchema = z
   .object({

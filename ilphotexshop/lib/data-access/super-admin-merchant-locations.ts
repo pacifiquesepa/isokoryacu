@@ -26,6 +26,7 @@ export async function getSuperAdminMerchantLocations(
   const [summaryRows, locations] = await prisma.$transaction([
     prisma.$queryRaw<
       {
+        geocodedLocationCount: number;
         locationCount: number;
         businessCount: number;
         approvedCount: number;
@@ -34,6 +35,11 @@ export async function getSuperAdminMerchantLocations(
     >(Prisma.sql`
       SELECT
         COUNT(DISTINCT application."businessAddress")::int AS "locationCount",
+        COUNT(DISTINCT application."businessAddress") FILTER (
+          WHERE application."geocodedAddress" = application."businessAddress"
+            AND application."geocodedLatitude" IS NOT NULL
+            AND application."geocodedLongitude" IS NOT NULL
+        )::int AS "geocodedLocationCount",
         COUNT(*)::int AS "businessCount",
         COUNT(*) FILTER (
           WHERE application."status" = 'approved'::"MerchantKycStatus"
@@ -47,14 +53,28 @@ export async function getSuperAdminMerchantLocations(
     `),
     prisma.$queryRaw<
       {
+        id: string;
         address: string;
         businessCount: number;
         approvedCount: number;
         pendingCount: number;
+        latitude: number | null;
+        longitude: number | null;
+        geocodedAt: Date | null;
       }[]
     >(Prisma.sql`
       SELECT
         application."businessAddress" AS address,
+        MIN(application."id") AS id,
+        MAX(application."geocodedLatitude") FILTER (
+          WHERE application."geocodedAddress" = application."businessAddress"
+        ) AS latitude,
+        MAX(application."geocodedLongitude") FILTER (
+          WHERE application."geocodedAddress" = application."businessAddress"
+        ) AS longitude,
+        MAX(application."geocodedAt") FILTER (
+          WHERE application."geocodedAddress" = application."businessAddress"
+        ) AS "geocodedAt",
         COUNT(*)::int AS "businessCount",
         COUNT(*) FILTER (
           WHERE application."status" = 'approved'::"MerchantKycStatus"

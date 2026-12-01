@@ -11,7 +11,18 @@ export const paymentAccountSchema = z
   .strict();
 
 export const paymentAccountStatusSchema = z
-  .object({ isActive: z.boolean() })
+  .object({
+    isActive: z.boolean(),
+    password: z.string().min(1).max(72),
+    authenticatorCode: z.string().regex(/^[0-9]{6}$/).optional(),
+  })
+  .strict();
+
+export const createSensitivePaymentAccountSchema = paymentAccountSchema
+  .extend({
+    password: z.string().min(1).max(72),
+    authenticatorCode: z.string().regex(/^[0-9]{6}$/).optional(),
+  })
   .strict();
 
 export const paymentAccountIdSchema = z.string().trim().min(1).max(100);

@@ -4,24 +4,37 @@ import { randomUUID } from "node:crypto";
 import {
   MerchantKycAuditAction,
   MerchantKycStatus,
+  Prisma,
   ProductModerationStatus,
   UserRole,
 } from "@prisma/client";
-import type { Prisma, User } from "@prisma/client";
+import type { User } from "@prisma/client";
 import { AuthorizationDeniedError } from "@/lib/authorization";
+import type { MerchantKycDocumentInput } from "@/lib/http/merchant-kyc-document";
 import { defaultMerchantBusinessHours } from "@/lib/merchant-shop";
 import { prisma } from "@/lib/prisma";
-import type { MerchantShopProfileInput } from "@/lib/validation/merchant-shop";
+import {
+  createAuditChanges,
+  recordMerchantActivityAudit,
+} from "@/lib/data-access/merchant-activity-audit";
+import type { MerchantShopProfileUpdateInput } from "@/lib/validation/merchant-shop";
 import { merchantBusinessHoursSchema } from "@/lib/validation/merchant-shop";
 
-type MerchantActor = Pick<User, "id" | "name" | "email" | "role">;
+type MerchantActor = Pick<User, "id" | "name" | "email" | "role"> & {
+  actorId?: string;
+};
 type ShopImage = { bytes: Uint8Array<ArrayBuffer>; mimeType: string } | null;
 type VerificationRecord = {
   status: MerchantKycStatus | null;
+  ownerFullName: string | null;
   reviewReason: string | null;
+  taxId: string | null;
   submittedAt: Date | null;
   reviewedAt: Date | null;
 } | null;
+
+const merchantShopReverificationReason =
+  "Shop business name or address changed; re-verification is required.";
 
 const merchantShopProfileSelect = {
   id: true,
@@ -64,6 +77,27 @@ export type MerchantShopMediaUpdate = {
   logo?: ShopImage;
   banner?: ShopImage;
 };
+
+export type MerchantShopReverificationSubmission = {
+  ownerFullName: string;
+  taxId: string | null;
+  registrationDocument: MerchantKycDocumentInput;
+  identityDocument: MerchantKycDocumentInput;
+};
+
+export class MerchantShopReverificationDocumentsRequiredError extends Error {
+  constructor() {
+    super("Updated registration and owner identity documents are required");
+    this.name = "MerchantShopReverificationDocumentsRequiredError";
+  }
+}
+
+export class MerchantShopReverificationNotRequiredError extends Error {
+  constructor() {
+    super("Re-verification documents were submitted without a required profile change");
+    this.name = "MerchantShopReverificationNotRequiredError";
+  }
+}
 
 function assertMerchant(actor: MerchantActor) {
   if (actor.role !== UserRole.seller) {
@@ -109,7 +143,12 @@ function toProfileView(
     businessHours: merchantBusinessHoursSchema.parse(shop.businessHours),
     hasLogo: Boolean(shop.logoMimeType),
     hasBanner: Boolean(shop.bannerMimeType),
+    ownerFullName: verification?.ownerFullName ?? null,
+    taxId: verification?.taxId ?? null,
     verificationStatus: getVerificationStatus(verification?.status),
+    reverificationRequired:
+      verification?.status === MerchantKycStatus.pending &&
+      verification.reviewReason === merchantShopReverificationReason,
     reviewReason: verification?.reviewReason ?? null,
     submittedAt: verification?.submittedAt ?? null,
     reviewedAt: verification?.reviewedAt ?? null,
@@ -125,8 +164,10 @@ export async function getMerchantShopProfile(actor: MerchantActor) {
     where: { userId: actor.id },
     select: {
       status: true,
+      ownerFullName: true,
       businessName: true,
       businessAddress: true,
+      taxId: true,
       reviewReason: true,
       submittedAt: true,
       reviewedAt: true,
@@ -154,29 +195,66 @@ export async function getMerchantShopProfile(actor: MerchantActor) {
 
 export async function updateMerchantShopProfile(
   actor: MerchantActor,
-  input: MerchantShopProfileInput,
+  input: MerchantShopProfileUpdateInput,
   media: MerchantShopMediaUpdate,
+  reverification?: MerchantShopReverificationSubmission,
 ) {
   assertMerchant(actor);
   const verification = await prisma.$transaction(async (transaction) => {
+    await transaction.$queryRaw(
+      Prisma.sql`
+        SELECT "id"
+        FROM "MerchantKyc"
+        WHERE "userId" = ${actor.id}
+        FOR UPDATE
+      `,
+    );
     const currentVerification = await transaction.merchantKyc.findUnique({
       where: { userId: actor.id },
       select: {
         id: true,
         status: true,
+        ownerFullName: true,
         businessName: true,
         businessAddress: true,
+        taxId: true,
         reviewReason: true,
         submittedAt: true,
         reviewedAt: true,
       },
     });
-    const needsReverification =
-      currentVerification?.status === MerchantKycStatus.approved &&
-      (currentVerification.businessName !== input.name ||
-        currentVerification.businessAddress !== input.businessAddress);
-    const reverifyReason =
-      "Shop business name or address changed; re-verification is required.";
+    const currentShop = await transaction.merchantShop.findUnique({
+      where: { merchantId: actor.id },
+      select: merchantShopProfileSelect,
+    });
+    const businessDetailsChanged = Boolean(
+      currentShop &&
+        currentVerification &&
+        ((input.name !== undefined && currentShop.name !== input.name) ||
+          (input.businessAddress !== undefined &&
+            currentShop.businessAddress !== input.businessAddress)),
+    );
+    const businessAddressChanged = Boolean(
+      currentVerification &&
+        input.businessAddress !== undefined &&
+        currentVerification.businessAddress !== input.businessAddress,
+    );
+    const existingReverificationRequired =
+      currentVerification?.status === MerchantKycStatus.pending &&
+      currentVerification.reviewReason === merchantShopReverificationReason;
+    const reverificationRequested =
+      businessDetailsChanged ||
+      (existingReverificationRequired && Boolean(reverification));
+    if (businessDetailsChanged && !reverification) {
+      throw new MerchantShopReverificationDocumentsRequiredError();
+    }
+    if (
+      !businessDetailsChanged &&
+      reverification &&
+      !existingReverificationRequired
+    ) {
+      throw new MerchantShopReverificationNotRequiredError();
+    }
     const mediaData = {
       ...(media.logo === undefined
         ? {}
@@ -195,9 +273,37 @@ export async function updateMerchantShopProfile(
     const shop = await transaction.merchantShop.upsert({
       where: { merchantId: actor.id },
       create: {
-        ...input,
         merchantId: actor.id,
-        slug: makeShopSlug(input.name, actor.id),
+        name:
+          input.name ??
+          currentShop?.name ??
+          currentVerification?.businessName ??
+          actor.name,
+        slug: makeShopSlug(
+          input.name ??
+            currentShop?.name ??
+            currentVerification?.businessName ??
+            actor.name,
+          actor.id,
+        ),
+        businessCategory: input.businessCategory ?? "Other",
+        description: input.description ?? null,
+        phone: input.phone ?? null,
+        email: input.email ?? actor.email,
+        businessAddress:
+          input.businessAddress ??
+          currentShop?.businessAddress ??
+          currentVerification?.businessAddress ??
+          "",
+        country: input.country ?? "Rwanda",
+        province: input.province ?? null,
+        district: input.district ?? null,
+        sector: input.sector ?? null,
+        cell: input.cell ?? null,
+        village: input.village ?? null,
+        latitude: input.latitude ?? null,
+        longitude: input.longitude ?? null,
+        businessHours: input.businessHours ?? defaultMerchantBusinessHours,
         ...mediaData,
       },
       update: {
@@ -206,19 +312,58 @@ export async function updateMerchantShopProfile(
       },
       select: merchantShopProfileSelect,
     });
+    const profileChangedFields = (
+      Object.keys(input) as (keyof MerchantShopProfileUpdateInput)[]
+    ).filter(
+      (key) =>
+        JSON.stringify(currentShop?.[key]) !== JSON.stringify(input[key]),
+    );
+    const changedFields: string[] = [...profileChangedFields];
+    if (media.logo !== undefined) changedFields.push("logo");
+    if (media.banner !== undefined) changedFields.push("banner");
 
     let updatedVerification = currentVerification;
-    if (currentVerification) {
+    if (
+      currentVerification &&
+      (businessDetailsChanged || Boolean(reverificationRequested && reverification))
+    ) {
       updatedVerification = await transaction.merchantKyc.update({
         where: { id: currentVerification.id },
         data: {
-          businessName: input.name,
-          businessAddress: input.businessAddress,
-          ...(needsReverification
+          ...(businessDetailsChanged
+            ? {
+                ...(input.name === undefined
+                  ? {}
+                  : { businessName: input.name }),
+                ...(input.businessAddress === undefined
+                  ? {}
+                  : { businessAddress: input.businessAddress }),
+                ...(businessAddressChanged
+                  ? {
+                      geocodedAddress: null,
+                      geocodedLatitude: null,
+                      geocodedLongitude: null,
+                      geocodedAt: null,
+                    }
+                  : {}),
+              }
+            : {}),
+          ...(reverificationRequested && reverification
             ? {
                 status: MerchantKycStatus.pending,
-                reviewReason: reverifyReason,
-                reviewedById: null,
+                ownerFullName: reverification.ownerFullName,
+                taxId: reverification.taxId,
+                registrationDocument: reverification.registrationDocument.bytes,
+                registrationDocumentName:
+                  reverification.registrationDocument.fileName,
+                registrationDocumentMimeType:
+                  reverification.registrationDocument.mimeType,
+                identityDocument: reverification.identityDocument.bytes,
+                identityDocumentName: reverification.identityDocument.fileName,
+                identityDocumentMimeType:
+                  reverification.identityDocument.mimeType,
+                reviewReason: null,
+                reviewedBy: { disconnect: true },
                 reviewedAt: null,
                 submittedAt: new Date(),
               }
@@ -227,8 +372,10 @@ export async function updateMerchantShopProfile(
         select: {
           id: true,
           status: true,
+          ownerFullName: true,
           businessName: true,
           businessAddress: true,
+          taxId: true,
           reviewReason: true,
           submittedAt: true,
           reviewedAt: true,
@@ -236,19 +383,47 @@ export async function updateMerchantShopProfile(
       });
     }
 
-    if (needsReverification && currentVerification) {
+    if (reverificationRequested && currentVerification) {
       await transaction.merchantKycAudit.create({
         data: {
           id: randomUUID(),
           applicationId: currentVerification.id,
           actorId: actor.id,
           action: MerchantKycAuditAction.reverification_requested,
-          reason: reverifyReason,
+          reason: merchantShopReverificationReason,
         },
       });
     }
 
-    return { shop, updatedVerification, reverificationRequested: needsReverification };
+    if (changedFields.length || reverificationRequested) {
+      await recordMerchantActivityAudit(transaction, {
+        merchantId: actor.id,
+        actorId: actor.actorId ?? actor.id,
+        entityType: "shop",
+        entityId: shop.id,
+        entityLabel: shop.name,
+        action: reverificationRequested
+          ? "reverification_submitted"
+          : currentShop
+            ? "profile_updated"
+            : "profile_created",
+        details: {
+          changedFields: [
+            ...new Set([
+              ...changedFields,
+              ...(reverificationRequested ? ["verificationDocuments"] : []),
+            ]),
+          ],
+          changes: createAuditChanges(
+            currentShop ?? {},
+            input,
+            profileChangedFields,
+          ),
+        },
+      });
+    }
+
+    return { shop, updatedVerification, reverificationRequested };
   });
   return toProfileView(
     verification.shop,
@@ -342,6 +517,8 @@ export async function getPublicMerchantShopBySlug(slug: string) {
               image: true,
               price: true,
               previousPrice: true,
+              minimumPrice: true,
+              maximumPrice: true,
               category: true,
               categoryInfo: { select: { name: true } },
               stockQuantity: true,

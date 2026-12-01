@@ -11,6 +11,10 @@ import { parseJsonRequest } from "@/lib/http/parse-json-request";
 import { rateLimitResponse } from "@/lib/http/rate-limit-response";
 import { checkUserRoleWriteLimit } from "@/lib/rate-limit";
 import {
+  SensitiveActionReauthenticationError,
+  verifySensitiveActionReauthentication,
+} from "@/lib/sensitive-action-reauth";
+import {
   updateUserRoleSchema,
   userIdSchema,
 } from "@/lib/validation/users";
@@ -33,6 +37,11 @@ export async function PATCH(request: Request, context: UserRoleRouteContext) {
 
     const body = await parseJsonRequest(request, updateUserRoleSchema);
     if (!body.success) return body.response;
+    await verifySensitiveActionReauthentication(
+      actor.id,
+      body.data.password,
+      body.data.totpCode,
+    );
 
     const result = await updateUserRoleAsSuperAdmin(
       actor.id,
@@ -56,6 +65,9 @@ export async function PATCH(request: Request, context: UserRoleRouteContext) {
     }
     if (error instanceof ConcurrentRoleChangeError) {
       return Response.json({ error: error.message }, { status: 409 });
+    }
+    if (error instanceof SensitiveActionReauthenticationError) {
+      return Response.json({ error: error.message }, { status: 403 });
     }
     return apiErrorResponse(
       error,

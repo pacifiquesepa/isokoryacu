@@ -5,7 +5,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import SuperAdminRecordActions from "@/components/super-admin/record-actions";
-import { requireMerchantPageUser } from "@/lib/authorization";
+import {
+  getMerchantWorkspacePermissions,
+  requireMerchantPageUser,
+  requireMerchantWorkspacePermission,
+} from "@/lib/authorization";
 import { getMerchantProduct } from "@/lib/data-access/merchant-dashboard";
 
 export const metadata: Metadata = {
@@ -37,10 +41,13 @@ async function MerchantProductDetailContent({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const [seller, { id }] = await Promise.all([
+  const [actor, seller, { id }] = await Promise.all([
+    requireMerchantWorkspacePermission("products.view"),
     requireMerchantPageUser(),
     params,
   ]);
+  const permissions = await getMerchantWorkspacePermissions(actor.id);
+  const canManage = Boolean(permissions?.isOwner || permissions?.permissions.includes("products.manage"));
   const product = await getMerchantProduct(seller, id);
   if (!product) notFound();
 
@@ -62,7 +69,13 @@ async function MerchantProductDetailContent({
         : "Not provided",
     },
     { label: "Return policy", value: product.returnPolicy ?? "Not provided" },
-    { label: "Price", value: `${numberFormat.format(product.price)} RWF` },
+    {
+      label: "Price",
+      value:
+        product.minimumPrice !== null && product.maximumPrice !== null
+          ? `Quote only · ${numberFormat.format(product.minimumPrice)}–${numberFormat.format(product.maximumPrice)} RWF`
+          : `${numberFormat.format(product.price)} RWF`,
+    },
     {
       label: "Previous price",
       value: product.previousPrice
@@ -106,14 +119,14 @@ async function MerchantProductDetailContent({
           <h1>{product.name}</h1>
           <p>Product record · {product.categoryInfo.name}</p>
         </div>
-        <div className="merchant-record-heading-actions">
+        {canManage && <div className="merchant-record-heading-actions">
           <Link
             className="merchant-primary-action"
             href={`/merchant/products/${encodeURIComponent(product.id)}/edit`}
           >
             Edit product
           </Link>
-        </div>
+        </div>}
       </div>
 
       <article className="merchant-panel merchant-record-detail">

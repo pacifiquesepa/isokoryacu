@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import type { SuperAdminAnnouncementItem } from "@/lib/data-access/super-admin-announcements";
 import type {
@@ -253,6 +254,12 @@ export default function SuperAdminAnnouncementManager({
                   </div>
                   {status === "live" || status === "scheduled" ? (
                     <div className="super-admin-announcement-actions">
+                      <Link
+                        className="super-admin-back-action"
+                        href={`/super-admin/communication/announcements/${encodeURIComponent(announcement.id)}`}
+                      >
+                        View
+                      </Link>
                       {confirmingId === announcement.id ? (
                         <>
                           <span>Stop showing this announcement?</span>
@@ -280,6 +287,16 @@ export default function SuperAdminAnnouncementManager({
                       )}
                     </div>
                   ) : null}
+                  {status !== "live" && status !== "scheduled" && (
+                    <div className="super-admin-announcement-actions">
+                      <Link
+                        className="super-admin-back-action"
+                        href={`/super-admin/communication/announcements/${encodeURIComponent(announcement.id)}`}
+                      >
+                        View
+                      </Link>
+                    </div>
+                  )}
                 </article>
               );
             })}

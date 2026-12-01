@@ -14,6 +14,7 @@ import { rateLimitResponse } from "@/lib/http/rate-limit-response";
 import { checkPaymentProofSubmitLimit } from "@/lib/rate-limit";
 import { orderIdSchema } from "@/lib/validation/orders";
 import { paymentProofSubmissionSchema } from "@/lib/validation/payment-proofs";
+import { getStorageSystemSettings } from "@/lib/data-access/super-admin-settings";
 
 type PaymentProofRouteContext = {
   params: Promise<{ id: string }>;
@@ -55,6 +56,7 @@ export async function POST(
 
     const parsedDocument = await readPaymentProofDocument(
       parsedForm.form.get("document"),
+      (await getStorageSystemSettings()).maxPaymentProofMb,
     );
     if (!parsedDocument.ok) {
       return Response.json({ error: parsedDocument.error }, { status: 400 });

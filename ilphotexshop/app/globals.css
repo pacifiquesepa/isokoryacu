@@ -1711,6 +1711,26 @@ select:focus-visible {
   gap: 6px;
 }
 
+.quote-request-action {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 4px;
+}
+
+.quote-request-error,
+.quote-request-success {
+  color: var(--text-secondary);
+  font-size: 10px;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.quote-request-error {
+  color: var(--danger);
+}
+
 .buy-now-button,
 .add-to-cart-button {
   display: flex;

@@ -82,23 +82,48 @@ async function createRecordPdf(
   y += 14;
 
   for (const field of fields) {
-    const lines = pdf.splitTextToSize(field.value, contentWidth - 4);
-    const rowHeight = Math.max(12, 5 + lines.length * 4.5);
-    if (y + rowHeight > pageHeight - 47) {
-      pdf.addPage();
-      y = 19;
+    const lines = pdf.splitTextToSize(field.value, contentWidth - 56);
+    let offset = 0;
+    let firstChunk = true;
+    while (offset < lines.length) {
+      if (y + 12 > pageHeight - 47) {
+        pdf.addPage();
+        y = 19;
+      }
+
+      const availableLines = Math.max(
+        1,
+        Math.floor((pageHeight - 47 - y - 5) / 4.5),
+      );
+      const valueLines = lines.slice(offset, offset + availableLines);
+      const label = firstChunk ? field.label : `${field.label} (continued)`;
+      const labelLines = pdf.splitTextToSize(label, 48);
+      const rowHeight = Math.max(
+        12,
+        5 + Math.max(valueLines.length, labelLines.length) * 4.5,
+      );
+      if (y + rowHeight > pageHeight - 47) {
+        pdf.addPage();
+        y = 19;
+        continue;
+      }
+
+      pdf.setDrawColor(225, 231, 236);
+      pdf.line(margin, y + rowHeight, pageWidth - margin, y + rowHeight);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(9);
+      pdf.setTextColor(23, 79, 145);
+      pdf.text(labelLines, margin, y + 5);
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(10);
+      pdf.setTextColor(35, 54, 74);
+      pdf.text(valueLines, margin + 52, y + 5, {
+        maxWidth: contentWidth - 52,
+      });
+      y += rowHeight;
+      offset += valueLines.length;
+      firstChunk = false;
     }
-    pdf.setDrawColor(225, 231, 236);
-    pdf.line(margin, y + rowHeight, pageWidth - margin, y + rowHeight);
-    pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(9);
-    pdf.setTextColor(23, 79, 145);
-    pdf.text(field.label, margin, y + 5);
-    pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(10);
-    pdf.setTextColor(35, 54, 74);
-    pdf.text(lines, margin + 52, y + 5, { maxWidth: contentWidth - 52 });
-    y += rowHeight;
   }
 
   if (y + 40 > pageHeight - 15) {

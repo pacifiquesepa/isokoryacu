@@ -12,6 +12,8 @@ export default function SuperAdminPaymentAccountForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [password, setPassword] = useState("");
+  const [authenticatorCode, setAuthenticatorCode] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,6 +34,8 @@ export default function SuperAdminPaymentAccountForm({
           accountName: values.get("accountName"),
           accountNumber: values.get("accountNumber"),
           currency: values.get("currency"),
+          password,
+          authenticatorCode: authenticatorCode || undefined,
         }),
       });
       const result = (await response.json().catch(() => null)) as
@@ -47,6 +51,8 @@ export default function SuperAdminPaymentAccountForm({
       }
 
       form.reset();
+      setPassword("");
+      setAuthenticatorCode("");
       setNotice("Payment account added.");
       router.refresh();
     } catch (caught) {
@@ -68,6 +74,30 @@ export default function SuperAdminPaymentAccountForm({
           <span>Account type</span>
           <strong>{type === "bank" ? "Bank account" : "Mobile money"}</strong>
         </div>
+        <label>
+          Confirm with password
+          <input
+            autoComplete="current-password"
+            onChange={(event) => setPassword(event.target.value)}
+            required
+            type="password"
+            value={password}
+          />
+        </label>
+        <label>
+          Authenticator code
+          <input
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            maxLength={6}
+            onChange={(event) =>
+              setAuthenticatorCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+            }
+            pattern="[0-9]{6}"
+            placeholder="Required when 2FA is enabled"
+            value={authenticatorCode}
+          />
+        </label>
         <div className="super-admin-profile-field">
           <label htmlFor="payment-account-provider">
             {type === "bank" ? "Bank name" : "Mobile-money provider"}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, ArrowRight, Search, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, Search, Users } from "lucide-react";
 import { AddMerchantStaff, SetMerchantStaffStatus } from "@/components/super-admin/merchant-management-actions";
 import { getMerchantStaff, getMerchantStaffOptions, MERCHANT_MANAGEMENT_PAGE_SIZE } from "@/lib/data-access/super-admin-merchant-management";
 
@@ -37,12 +37,12 @@ export default async function MerchantStaffPage({ searchParams }: { searchParams
       <section className="super-admin-panel super-admin-records-panel">
         <div className="super-admin-records-toolbar"><div><h2>Staff assignments</h2><p>{data.total.toLocaleString("en-RW")} matching assignments</p></div><form action="/super-admin/merchants/merchant-staff" className="super-admin-record-search" role="search"><Search aria-hidden="true" size={17} /><input aria-label="Search merchant staff" defaultValue={query} maxLength={100} name="q" placeholder="Search staff or merchant" type="search" /><button type="submit">Search</button></form></div>
         {data.rows.length ? <>
-          <div className="super-admin-records-table-wrap"><table className="super-admin-records-table"><thead><tr><th>Staff</th><th>Merchant</th><th>Role</th><th>Permissions</th><th>Status</th><th>Added</th><th>Action</th></tr></thead><tbody>{data.rows.map((row) => <tr key={row.id}><td><strong>{row.user.name}</strong><span className="super-admin-audit-secondary">{row.user.email}</span></td><td>{row.merchant.name}</td><td>{row.role}</td><td>{[
+          <div className="super-admin-records-table-wrap"><table className="super-admin-records-table"><thead><tr><th>Staff</th><th>Merchant</th><th>Role</th><th>Permissions</th><th>Status</th><th>Added</th><th>View / Action</th></tr></thead><tbody>{data.rows.map((row) => <tr key={row.id}><td><strong>{row.user.name}</strong><span className="super-admin-audit-secondary">{row.user.email}</span></td><td>{row.merchant.name}</td><td>{row.role}</td><td>{[
             row.canManageProducts ? "Products" : null,
             row.canManageOrders ? "Orders" : null,
             row.canManageStaff ? "Staff" : null,
             row.canManageFinancialProfile ? "Finance" : null,
-          ].filter(Boolean).join(", ") || "None"}</td><td><span className={`super-admin-status${row.status === "active" ? " is-confirmed" : " is-cancelled"}`}>{row.status}</span></td><td>{dateFormat.format(row.createdAt)}</td><td><SetMerchantStaffStatus id={row.id} status={row.status} /></td></tr>)}</tbody></table></div>
+          ].filter(Boolean).join(", ") || "None"}</td><td><span className={`super-admin-status${row.status === "active" ? " is-confirmed" : " is-cancelled"}`}>{row.status}</span></td><td>{dateFormat.format(row.createdAt)}</td><td><Link aria-label={`View staff assignment for ${row.user.name}`} className="super-admin-view-action" href={`/super-admin/merchants/merchant-staff/${encodeURIComponent(row.id)}`}><Eye aria-hidden="true" size={15} /> View</Link><SetMerchantStaffStatus id={row.id} status={row.status} /></td></tr>)}</tbody></table></div>
           {data.total > data.pageSize && <nav aria-label="Merchant staff pagination" className="super-admin-pagination"><span>Page {data.page} of {pageCount}</span><div>{data.page > 1 ? <Link className="super-admin-back-action" href={pageHref(data.page - 1)}><ArrowLeft size={15} /> Previous</Link> : <span className="super-admin-page-disabled">Previous</span>} {data.page < pageCount ? <Link className="super-admin-primary-action" href={pageHref(data.page + 1)}>Next <ArrowRight size={15} /></Link> : <span className="super-admin-page-disabled">Next</span>}</div></nav>}
         </> : <div className="super-admin-records-empty"><Users size={26} /><strong>No merchant staff assignments</strong><span>Add the first assignment using the form above.</span></div>}
       </section>

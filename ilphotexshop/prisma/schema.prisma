@@ -24,6 +24,35 @@ enum OrderStatus {
   cancelled
 }
 
+enum MerchantFulfillmentStatus {
+  pending
+  confirmed
+  processing
+  ready_for_delivery
+  shipped
+  delivered
+  cancelled
+}
+
+enum MerchantFulfillmentEventType {
+  order_placed
+  existing_status_imported
+  confirmed
+  processing
+  ready_for_delivery
+  shipped
+  delivered
+  cancelled
+  customer_confirmed
+}
+
+enum ProductEngagementEventType {
+  cart_add
+  cart_remove
+  wishlist_add
+  wishlist_remove
+}
+
 enum DeliveryZone {
   kigali
   outside_kigali
@@ -94,6 +123,7 @@ enum MerchantKycAuditAction {
   rejected
   erased
   reverification_requested
+  geocoding_requested
 }
 
 enum LoginOutcome {
@@ -272,6 +302,8 @@ model User {
   orders                         Order[]                          @relation("CustomerOrders")
   orderNotifications             OrderNotification[]
   orderItemsAsSeller             OrderItem[]                      @relation("SellerOrderItems")
+  merchantOrderFulfillments      MerchantOrderFulfillment[]
+  merchantFulfillmentEvents      MerchantOrderFulfillmentEvent[]  @relation("MerchantFulfillmentEventActor")
   roleChangesMade                UserRoleAudit[]                  @relation("RoleChangeActor")
   roleChangesReceived            UserRoleAudit[]                  @relation("RoleChangeTarget")
   merchantAccessActionsMade      MerchantAccessAudit[]            @relation("MerchantAccessActor")
@@ -294,6 +326,7 @@ model User {
   productReportsReviewed         ProductReport[]                  @relation("ProductReportReviewer")
   merchantStaffMemberships       MerchantStaff[]                  @relation("MerchantStaffUser")
   merchantStaffTeams             MerchantStaff[]                  @relation("MerchantStaffMerchant")
+  merchantCustomRoles            MerchantCustomRole[]
   merchantFinancialProfile       MerchantFinancialProfile?        @relation("MerchantFinancialMerchant")
   merchantFinancialVerifications MerchantFinancialProfile[]       @relation("MerchantFinancialVerifier")
   cashCollectionsRecorded        Order[]                          @relation("OrderCashCollector")
@@ -304,10 +337,13 @@ model User {
   financialChangeReviews         MerchantFinancialChangeRequest[] @relation("FinancialChangeReviewer")
   merchantShop                   MerchantShop?                    @relation("MerchantShopOwner")
   couponsCreated                 Coupon[]                         @relation("CouponCreator")
+  merchantCoupons                Coupon[]                         @relation("MerchantCouponOwner")
   couponRedemptions              CouponRedemption[]               @relation("CouponRedemptionUser")
   marketingCampaignsCreated      MarketingCampaign[]              @relation("MarketingCampaignCreator")
+  merchantCampaigns              MarketingCampaign[]              @relation("MerchantCampaignOwner")
   featuredMerchantListing        FeaturedMerchant?                @relation("FeaturedMerchantUser")
   homepageBannersCreated         HomepageBanner[]                 @relation("HomepageBannerCreator")
+  merchantBanners                HomepageBanner[]                 @relation("MerchantBannerOwner")
   loginEvents                    LoginEvent[]                     @relation("LoginEventUser")
   securitySessions               SecuritySession[]                @relation("SecuritySessionUser")
   securityDevices                SecurityDevice[]                 @relation("SecurityDeviceUser")
@@ -315,11 +351,16 @@ model User {
   merchantPreference             MerchantPreference?
   merchantNotifications          MerchantNotification[]
   productViews                   ProductView[]
+  websiteVisits                  WebsiteVisit[]
   productReviews                 ProductReview[]
   favorites                      ProductFavorite[]
   merchantStaffAuditsMade        MerchantStaffAudit[]             @relation("MerchantStaffAuditActor")
   merchantStaffAuditsReceived    MerchantStaffAudit[]             @relation("MerchantStaffAuditTarget")
   merchantStaffAuditsOnMerchant  MerchantStaffAudit[]             @relation("MerchantStaffAuditMerchant")
+  merchantActivityEvents         MerchantActivityAudit[]          @relation("MerchantActivityWorkspace")
+  merchantActivityActions        MerchantActivityAudit[]          @relation("MerchantActivityActor")
+  systemSettingAudits            SystemSettingAudit[]             @relation("SystemSettingAuditActor")
+  superAdminPreference           SuperAdminPreference?
   createdAt                      DateTime                         @default(now())
   updatedAt                      DateTime                         @updatedAt
 
@@ -360,6 +401,10 @@ model MerchantKyc {
   ownerFullName                String            @db.VarChar(100)
   businessName                 String            @db.VarChar(160)
   businessAddress              String            @db.VarChar(500)
+  geocodedAddress              String?           @db.VarChar(500)
+  geocodedLatitude             Float?
+  geocodedLongitude            Float?
+  geocodedAt                   DateTime?
   taxId                        String?           @db.VarChar(64)
   registrationDocument         Bytes
   registrationDocumentName     String            @db.VarChar(255)
@@ -395,52 +440,55 @@ model MerchantKycAudit {
 }
 
 model Product {
-  id                String                  @id @default(cuid()) @db.VarChar(100)
+  id                String                   @id @default(cuid()) @db.VarChar(100)
   ownerId           String?
-  owner             User?                   @relation("ProductOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  owner             User?                    @relation("ProductOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   orderItems        OrderItem[]
-  moderationStatus  ProductModerationStatus @default(draft)
-  moderationReason  String?                 @db.VarChar(500)
+  moderationStatus  ProductModerationStatus  @default(draft)
+  moderationReason  String?                  @db.VarChar(500)
   moderatedAt       DateTime?
   moderatedById     String?
-  moderatedBy       User?                   @relation("ProductModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
+  moderatedBy       User?                    @relation("ProductModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
   scheduledAt       DateTime?
-  subcategoryId     String?                 @db.VarChar(100)
-  subcategory       ProductSubcategory?     @relation(fields: [subcategoryId], references: [id], onDelete: Restrict)
-  sku               String?                 @unique @db.VarChar(64)
-  brand             String?                 @db.VarChar(120)
-  name              String                  @db.VarChar(160)
-  nameFr            String?                 @db.VarChar(160)
-  nameRw            String?                 @db.VarChar(160)
-  description       String?                 @db.Text
-  warranty          String?                 @db.VarChar(1000)
+  subcategoryId     String?                  @db.VarChar(100)
+  subcategory       ProductSubcategory?      @relation(fields: [subcategoryId], references: [id], onDelete: Restrict)
+  sku               String?                  @unique @db.VarChar(64)
+  brand             String?                  @db.VarChar(120)
+  name              String                   @db.VarChar(160)
+  nameFr            String?                  @db.VarChar(160)
+  nameRw            String?                  @db.VarChar(160)
+  description       String?                  @db.Text
+  warranty          String?                  @db.VarChar(1000)
   specifications    Json?
-  returnPolicy      String?                 @db.VarChar(2000)
-  category          String                  @db.VarChar(80)
-  categoryInfo      ProductCategoryCatalog  @relation(fields: [category], references: [slug], onDelete: Restrict, onUpdate: Cascade)
+  returnPolicy      String?                  @db.VarChar(2000)
+  category          String                   @db.VarChar(80)
+  categoryInfo      ProductCategoryCatalog   @relation(fields: [category], references: [slug], onDelete: Restrict, onUpdate: Cascade)
   price             Int
   previousPrice     Int?
-  rating            Float                   @default(0)
-  reviewCount       Int                     @default(0)
-  badge             String?                 @db.VarChar(80)
-  badgeFr           String?                 @db.VarChar(80)
-  badgeRw           String?                 @db.VarChar(80)
-  image             String                  @db.VarChar(2048)
-  seller            String                  @db.VarChar(160)
-  location          String                  @db.VarChar(120)
-  stockQuantity     Int                     @default(0)
+  minimumPrice      Int?
+  maximumPrice      Int?
+  rating            Float                    @default(0)
+  reviewCount       Int                      @default(0)
+  badge             String?                  @db.VarChar(80)
+  badgeFr           String?                  @db.VarChar(80)
+  badgeRw           String?                  @db.VarChar(80)
+  image             String                   @db.VarChar(2048)
+  seller            String                   @db.VarChar(160)
+  location          String                   @db.VarChar(120)
+  stockQuantity     Int                      @default(0)
   lowStockThreshold Int?
   stockMovements    ProductStockMovement[]
-  isPublished       Boolean                 @default(false)
-  isFeatured        Boolean                 @default(false)
+  isPublished       Boolean                  @default(false)
+  isFeatured        Boolean                  @default(false)
   archivedAt        DateTime?
   uploadedImages    ProductImage[]
   reports           ProductReport[]
   views             ProductView[]
   reviews           ProductReview[]
   favorites         ProductFavorite[]
-  createdAt         DateTime                @default(now())
-  updatedAt         DateTime                @updatedAt
+  engagementEvents  ProductEngagementEvent[]
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
 
   @@index([isPublished, category])
   @@index([isPublished, isFeatured])
@@ -487,6 +535,21 @@ model ProductView {
   @@index([viewerId, viewedAt])
 }
 
+model WebsiteVisit {
+  id           String   @id @default(cuid()) @db.VarChar(100)
+  path         String   @db.VarChar(2048)
+  visitorHash  String   @db.Char(64)
+  referrerHost String?  @db.VarChar(253)
+  userId       String?
+  createdAt    DateTime @default(now())
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([visitorHash, createdAt])
+  @@index([path, createdAt])
+  @@index([userId, createdAt])
+}
+
 model ProductReview {
   id         String   @id @default(cuid()) @db.VarChar(100)
   productId  String   @db.VarChar(100)
@@ -514,6 +577,32 @@ model ProductFavorite {
   @@unique([productId, userId])
   @@index([productId, createdAt])
   @@index([userId, createdAt])
+}
+
+model ProductEngagementEvent {
+  id            String                     @id @default(cuid()) @db.VarChar(100)
+  productId     String                     @db.VarChar(100)
+  cartSessionId String?                    @db.Uuid
+  orderId       String?                    @db.VarChar(100)
+  eventType     ProductEngagementEventType
+  quantity      Int                        @default(1)
+  createdAt     DateTime                   @default(now())
+  product       Product                    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  order         Order?                     @relation("ProductEngagementOrder", fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([productId, eventType, createdAt])
+  @@index([cartSessionId, eventType, createdAt])
+  @@index([orderId])
+}
+
+model SuperAdminPreference {
+  superAdminId        String   @id
+  notificationEmail   Boolean  @default(true)
+  notificationInApp   Boolean  @default(true)
+  securityAlertsEmail Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  superAdmin          User     @relation(fields: [superAdminId], references: [id], onDelete: Cascade)
 }
 
 model MerchantPreference {
@@ -580,41 +669,45 @@ model ProductReport {
 }
 
 model Order {
-  id                      String                 @id @default(cuid()) @db.VarChar(100)
+  id                      String                     @id @default(cuid()) @db.VarChar(100)
   customerId              String
-  customer                User                   @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
-  idempotencyKey          String                 @db.VarChar(128)
-  requestHash             String                 @db.Char(64)
-  status                  OrderStatus            @default(pending)
-  fulfillmentMethod       OrderFulfillmentMethod @default(delivery)
+  customer                User                       @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
+  idempotencyKey          String                     @db.VarChar(128)
+  requestHash             String                     @db.Char(64)
+  status                  OrderStatus                @default(pending)
+  fulfillmentMethod       OrderFulfillmentMethod     @default(delivery)
   deliveryZone            DeliveryZone?
-  deliveryFee             Int                    @default(0)
-  deliveryEta             String?                @db.VarChar(120)
+  deliveryFee             Int                        @default(0)
+  deliveryEta             String?                    @db.VarChar(120)
   paymentMode             OrderPaymentMode?
   cashCollectedAt         DateTime?
-  cashCollectionReference String?                @db.VarChar(120)
+  cashCollectionReference String?                    @db.VarChar(120)
   cashCollectedById       String?
-  cashCollectedBy         User?                  @relation("OrderCashCollector", fields: [cashCollectedById], references: [id], onDelete: SetNull)
-  notifyByEmail           Boolean                @default(false)
-  notifyByWhatsapp        Boolean                @default(false)
-  notificationLanguage    String                 @default("en") @db.VarChar(2)
-  pickupLocation          String?                @db.VarChar(500)
+  cashCollectedBy         User?                      @relation("OrderCashCollector", fields: [cashCollectedById], references: [id], onDelete: SetNull)
+  notifyByEmail           Boolean                    @default(false)
+  notifyByWhatsapp        Boolean                    @default(false)
+  notificationLanguage    String                     @default("en") @db.VarChar(2)
+  pickupLocation          String?                    @db.VarChar(500)
   deliveryLatitude        Float?
   deliveryLongitude       Float?
-  deliveryName            String                 @db.VarChar(100)
-  deliveryPhone           String                 @db.VarChar(32)
-  deliveryAddress         String                 @db.VarChar(500)
+  deliveryName            String                     @db.VarChar(100)
+  deliveryPhone           String                     @db.VarChar(32)
+  deliveryAddress         String                     @db.VarChar(500)
   subtotal                Int
-  currency                String                 @default("RWF") @db.Char(3)
+  taxRateBasisPoints      Int                        @default(0)
+  taxAmount               Int                        @default(0)
+  currency                String                     @default("RWF") @db.Char(3)
   items                   OrderItem[]
   paymentProofs           OrderPaymentProof[]
   shipments               OrderShipment[]
+  merchantFulfillments    MerchantOrderFulfillment[]
   refunds                 OrderRefund[]
+  engagementEvents        ProductEngagementEvent[]   @relation("ProductEngagementOrder")
   disputes                OrderDispute[]
   notifications           OrderNotification[]
   stockMovements          ProductStockMovement[]
-  createdAt               DateTime               @default(now())
-  updatedAt               DateTime               @updatedAt
+  createdAt               DateTime                   @default(now())
+  updatedAt               DateTime                   @updatedAt
 
   @@unique([customerId, idempotencyKey])
   @@index([customerId, createdAt])
@@ -629,6 +722,126 @@ model DeliverySettings {
   etaOutsideKigali String   @default("4h-2 days") @db.VarChar(120)
   etaInternational String   @default("1-4 days") @db.VarChar(120)
   updatedAt        DateTime @updatedAt
+}
+
+model SystemSettings {
+  id                            String   @id @default("default") @db.VarChar(32)
+  systemName                    String   @default("ILPhotoX Shop") @db.VarChar(100)
+  defaultLocale                 String   @default("en") @db.VarChar(2)
+  supportedLocales              Json     @default("[\"en\",\"fr\",\"rw\"]")
+  localeSelectorEnabled         Boolean  @default(true)
+  numberLocale                  String   @default("en-RW") @db.VarChar(10)
+  merchantRegistrationEnabled   Boolean  @default(true)
+  customerRegistrationEnabled   Boolean  @default(true)
+  productApprovalRequired       Boolean  @default(true)
+  defaultProductVisibility      String   @default("pending") @db.VarChar(10)
+  productSchedulingEnabled      Boolean  @default(true)
+  reviewsEnabled                Boolean  @default(true)
+  cartEnabled                   Boolean  @default(true)
+  taxEnabled                    Boolean  @default(false)
+  taxRateBasisPoints            Int      @default(0)
+  taxName                       String   @default("Tax") @db.VarChar(40)
+  taxRegistrationNumber         String   @default("") @db.VarChar(64)
+  taxInclusivePricing           Boolean  @default(false)
+  platformCommissionBasisPoints Int      @default(200)
+  settlementSchedule            String   @default("weekly") @db.VarChar(20)
+  refundsEnabled                Boolean  @default(true)
+  refundDeadlineDays            Int      @default(7)
+  maintenanceMode               Boolean  @default(false)
+  maintenanceMessage            String   @default("The marketplace is temporarily unavailable.") @db.VarChar(500)
+  passwordMinLength             Int      @default(12)
+  sessionLifetimeHours          Int      @default(8)
+  loginMaxAttempts              Int      @default(5)
+  emailEnabled                  Boolean  @default(true)
+  smtpHost                      String   @default("smtp.gmail.com") @db.VarChar(255)
+  smtpPort                      Int      @default(587)
+  smtpSecure                    Boolean  @default(false)
+  smtpUser                      String   @default("") @db.VarChar(254)
+  smtpFromName                  String   @default("ILPhotoX Shop") @db.VarChar(100)
+  smtpFromEmail                 String   @default("") @db.VarChar(254)
+  smsEnabled                    Boolean  @default(false)
+  smsProvider                   String   @default("generic") @db.VarChar(40)
+  smsApiBaseUrl                 String   @default("") @db.VarChar(500)
+  smsSenderName                 String   @default("ILPhotoX") @db.VarChar(40)
+  storageProvider               String   @default("database") @db.VarChar(20)
+  maxProductImageMb             Int      @default(5)
+  maxKycDocumentMb              Int      @default(2)
+  maxPaymentProofMb             Int      @default(2)
+  cacheEnabled                  Boolean  @default(true)
+  cacheDefaultTtlSeconds        Int      @default(300)
+  timezone                      String   @default("Africa/Kigali") @db.VarChar(64)
+  currency                      String   @default("RWF") @db.Char(3)
+  supportedCurrencies           Json     @default("[\"RWF\"]")
+  decimalPlaces                 Int      @default(0)
+  thousandsSeparator            String   @default(",") @db.VarChar(1)
+  currencyPosition              String   @default("suffix") @db.VarChar(7)
+  dateFormat                    String   @default("DD/MM/YYYY") @db.VarChar(20)
+  appearanceMode                String   @default("light") @db.VarChar(10)
+  primaryColor                  String   @default("#1465b8") @db.VarChar(7)
+  secondaryColor                String   @default("#f5a623") @db.VarChar(7)
+  sidebarColor                  String   @default("#0b3b70") @db.VarChar(7)
+  backgroundColor               String   @default("#f5f7fa") @db.VarChar(7)
+  textColor                     String   @default("#252f3f") @db.VarChar(7)
+  fontFamily                    String   @default("Geist") @db.VarChar(40)
+  fontSize                      Int      @default(14)
+  headingFontFamily             String   @default("Geist") @db.VarChar(40)
+  lineHeight                    String   @default("normal") @db.VarChar(12)
+  headingScale                  String   @default("balanced") @db.VarChar(12)
+  buttonStyle                   String   @default("rounded") @db.VarChar(12)
+  borderRadius                  Int      @default(10)
+  supportPhone                  String   @default("+250788390989") @db.VarChar(32)
+  supportEmail                  String   @default("support@ilphotoxshop.com") @db.VarChar(254)
+  whatsappNumber                String   @default("250736494012") @db.VarChar(32)
+  liveChatEnabled               Boolean  @default(true)
+  supportHours                  String   @default("Monday-Friday, 8:00-18:00") @db.VarChar(160)
+  helpCenterUrl                 String   @default("/support/all-in-one") @db.VarChar(500)
+  mainLogoUrl                   String   @default("/ilphotox-shop-logo.png") @db.VarChar(500)
+  darkLogoUrl                   String   @default("/ilphotox-shop-logo.png") @db.VarChar(500)
+  faviconUrl                    String   @default("/favicon.ico") @db.VarChar(500)
+  loginLogoUrl                  String   @default("/ilphotox-shop-logo.png") @db.VarChar(500)
+  emailLogoUrl                  String   @default("/ilphotox-shop-logo.png") @db.VarChar(500)
+  footerText                    String   @default("ILPhotoX Shop — Rwanda's trusted marketplace.") @db.VarChar(300)
+  updatedAt                     DateTime @updatedAt
+}
+
+model SystemSettingAudit {
+  id        String   @id @default(cuid()) @db.VarChar(100)
+  actorId   String
+  section   String   @db.VarChar(40)
+  changes   Json
+  createdAt DateTime @default(now())
+  actor     User     @relation("SystemSettingAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([section, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model ApplicationErrorLog {
+  id        String   @id @default(cuid()) @db.VarChar(100)
+  source    String   @db.VarChar(80)
+  level     String   @default("error") @db.VarChar(20)
+  message   String   @db.VarChar(1000)
+  detail    Json?
+  createdAt DateTime @default(now())
+
+  @@index([level, createdAt])
+  @@index([source, createdAt])
+}
+
+model DatabaseBackupRun {
+  id          String    @id @default(cuid()) @db.VarChar(100)
+  status      String    @db.VarChar(20)
+  trigger     String    @db.VarChar(20)
+  provider    String    @db.VarChar(40)
+  sizeBytes   BigInt?
+  reference   String?   @db.VarChar(500)
+  error       String?   @db.VarChar(1000)
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+  createdById String?
+
+  @@index([status, startedAt])
+  @@index([startedAt])
 }
 
 model OrderNotification {
@@ -720,6 +933,40 @@ model OrderShipment {
 
   @@index([orderId, createdAt])
   @@index([trackingNumber])
+}
+
+model MerchantOrderFulfillment {
+  id             String                          @id @default(cuid()) @db.VarChar(100)
+  orderId        String                          @db.VarChar(100)
+  sellerId       String
+  status         MerchantFulfillmentStatus       @default(pending)
+  carrier        String?                         @db.VarChar(160)
+  trackingNumber String?                         @db.VarChar(160)
+  shippedAt      DateTime?
+  deliveredAt    DateTime?
+  notes          String?                         @db.VarChar(500)
+  createdAt      DateTime                        @default(now())
+  updatedAt      DateTime                        @updatedAt
+  order          Order                           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  seller         User                            @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  events         MerchantOrderFulfillmentEvent[]
+
+  @@unique([orderId, sellerId])
+  @@index([sellerId, status, createdAt])
+}
+
+model MerchantOrderFulfillmentEvent {
+  id            String                       @id @default(cuid()) @db.VarChar(100)
+  fulfillmentId String                       @db.VarChar(100)
+  actorId       String?
+  eventType     MerchantFulfillmentEventType
+  note          String?                      @db.VarChar(500)
+  createdAt     DateTime                     @default(now())
+  fulfillment   MerchantOrderFulfillment     @relation(fields: [fulfillmentId], references: [id], onDelete: Cascade)
+  actor         User?                        @relation("MerchantFulfillmentEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([fulfillmentId, createdAt])
+  @@index([actorId, createdAt])
 }
 
 model OrderRefund {
@@ -856,6 +1103,7 @@ model CommunicationConversation {
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
   messages       CommunicationMessage[]
+  typingUsers    ConversationTyping[]
 
   @@index([type, status, createdAt])
   @@index([lastMessageAt])
@@ -866,11 +1114,26 @@ model CommunicationMessage {
   conversationId String                    @db.VarChar(100)
   senderId       String
   body           String                    @db.VarChar(4000)
+  attachmentData Bytes?
+  attachmentName String?                   @db.VarChar(255)
+  attachmentType String?                   @db.VarChar(100)
+  readAt         DateTime?
   createdAt      DateTime                  @default(now())
   conversation   CommunicationConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@index([conversationId, createdAt])
   @@index([senderId, createdAt])
+  @@index([conversationId, readAt])
+}
+
+model ConversationTyping {
+  conversationId String                    @db.VarChar(100)
+  userId         String
+  expiresAt      DateTime
+  conversation   CommunicationConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([expiresAt])
 }
 
 model SupportTicket {
@@ -945,27 +1208,29 @@ model SmsCampaign {
 }
 
 model StaffInvitation {
-  id           String                @id @default(cuid()) @db.VarChar(100)
-  merchantId   String?
-  merchantRole MerchantStaffRole?
-  canManageProducts Boolean @default(false)
-  canManageOrders Boolean @default(false)
-  canManageStaff Boolean @default(false)
-  canManageFinancialProfile Boolean @default(false)
-  email        String                @db.VarChar(254)
-  name         String                @db.VarChar(100)
-  role         UserRole
-  status       StaffInvitationStatus @default(pending)
-  tokenHash    String                @unique @db.Char(64)
-  invitedById  String
-  acceptedById String?
-  expiresAt    DateTime
-  acceptedAt   DateTime?
-  cancelledAt  DateTime?
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
-  invitedBy    User                  @relation("StaffInvitationInviter", fields: [invitedById], references: [id], onDelete: Restrict)
-  acceptedBy   User?                 @relation("StaffInvitationAccepter", fields: [acceptedById], references: [id], onDelete: SetNull)
+  id                        String                @id @default(cuid()) @db.VarChar(100)
+  merchantId                String?
+  merchantRole              MerchantStaffRole?
+  customRoleId              String?               @db.VarChar(100)
+  canManageProducts         Boolean               @default(false)
+  canManageOrders           Boolean               @default(false)
+  canManageStaff            Boolean               @default(false)
+  canManageFinancialProfile Boolean               @default(false)
+  email                     String                @db.VarChar(254)
+  name                      String                @db.VarChar(100)
+  role                      UserRole
+  status                    StaffInvitationStatus @default(pending)
+  tokenHash                 String                @unique @db.Char(64)
+  invitedById               String
+  acceptedById              String?
+  expiresAt                 DateTime
+  acceptedAt                DateTime?
+  cancelledAt               DateTime?
+  createdAt                 DateTime              @default(now())
+  updatedAt                 DateTime              @updatedAt
+  invitedBy                 User                  @relation("StaffInvitationInviter", fields: [invitedById], references: [id], onDelete: Restrict)
+  acceptedBy                User?                 @relation("StaffInvitationAccepter", fields: [acceptedById], references: [id], onDelete: SetNull)
+  customRole                MerchantCustomRole?   @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
 
   @@index([status, expiresAt])
   @@index([email, status])
@@ -996,14 +1261,32 @@ model MerchantStaff {
   canManageOrders           Boolean             @default(false)
   canManageStaff            Boolean             @default(false)
   canManageFinancialProfile Boolean             @default(false)
+  customRoleId              String?             @db.VarChar(100)
   createdAt                 DateTime            @default(now())
   updatedAt                 DateTime            @updatedAt
   merchant                  User                @relation("MerchantStaffMerchant", fields: [merchantId], references: [id], onDelete: Cascade)
   user                      User                @relation("MerchantStaffUser", fields: [userId], references: [id], onDelete: Cascade)
+  customRole                MerchantCustomRole? @relation(fields: [customRoleId], references: [id], onDelete: Restrict)
 
   @@unique([merchantId, userId])
   @@index([merchantId, status])
   @@index([userId])
+  @@index([customRoleId])
+}
+
+model MerchantCustomRole {
+  id          String            @id @default(cuid()) @db.VarChar(100)
+  merchantId  String
+  name        String            @db.VarChar(80)
+  permissions String[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  merchant    User              @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  assignments MerchantStaff[]
+  invitations StaffInvitation[]
+
+  @@unique([merchantId, name])
+  @@index([merchantId, createdAt])
 }
 
 enum MerchantStaffAuditAction {
@@ -1012,6 +1295,9 @@ enum MerchantStaffAuditAction {
   suspended
   activated
   removed
+  custom_role_created
+  custom_role_updated
+  custom_role_deleted
 }
 
 model MerchantStaffAudit {
@@ -1030,6 +1316,25 @@ model MerchantStaffAudit {
   @@index([merchantId, createdAt])
   @@index([actorId, createdAt])
   @@index([targetId, createdAt])
+  @@index([action, createdAt])
+}
+
+model MerchantActivityAudit {
+  id          String   @id @default(cuid()) @db.VarChar(100)
+  merchantId  String?
+  actorId     String
+  entityType  String   @db.VarChar(40)
+  entityId    String?  @db.VarChar(100)
+  entityLabel String   @db.VarChar(200)
+  action      String   @db.VarChar(80)
+  details     Json?
+  createdAt   DateTime @default(now())
+  merchant    User?    @relation("MerchantActivityWorkspace", fields: [merchantId], references: [id], onDelete: SetNull)
+  actor       User     @relation("MerchantActivityActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([merchantId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([entityType, createdAt])
   @@index([action, createdAt])
 }
 
@@ -1145,13 +1450,16 @@ model Coupon {
   endsAt          DateTime
   status          MarketingStatus    @default(draft)
   createdById     String
+  merchantId      String?
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
   createdBy       User               @relation("CouponCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  merchant        User?              @relation("MerchantCouponOwner", fields: [merchantId], references: [id], onDelete: Cascade)
   redemptions     CouponRedemption[]
 
   @@index([status, startsAt, endsAt])
   @@index([code])
+  @@index([merchantId, status, createdAt])
 }
 
 model CouponRedemption {
@@ -1179,13 +1487,16 @@ model MarketingCampaign {
   startsAt    DateTime
   endsAt      DateTime
   createdById String
+  merchantId  String?
   createdAt   DateTime                 @default(now())
   updatedAt   DateTime                 @updatedAt
   createdBy   User                     @relation("MarketingCampaignCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  merchant    User?                    @relation("MerchantCampaignOwner", fields: [merchantId], references: [id], onDelete: Cascade)
   events      MarketingCampaignEvent[]
 
   @@index([status, startsAt, endsAt])
   @@index([kind, createdAt])
+  @@index([merchantId, status, createdAt])
 }
 
 model MarketingCampaignEvent {
@@ -1229,11 +1540,14 @@ model HomepageBanner {
   startsAt    DateTime
   endsAt      DateTime
   createdById String
+  merchantId  String?
   createdAt   DateTime                 @default(now())
   updatedAt   DateTime                 @updatedAt
   createdBy   User                     @relation("HomepageBannerCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  merchant    User?                    @relation("MerchantBannerOwner", fields: [merchantId], references: [id], onDelete: Cascade)
 
   @@index([placement, status, startsAt, endsAt, position])
+  @@index([merchantId, status, createdAt])
 }
 
 model LoginEvent {

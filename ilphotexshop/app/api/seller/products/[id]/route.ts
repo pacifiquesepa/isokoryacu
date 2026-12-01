@@ -8,8 +8,8 @@ import {
   updateManagedProduct,
 } from "@/lib/data-access/products";
 import {
+  requireAuthenticatedUser,
   requireMerchantWorkspaceUser,
-  requireUserRole,
 } from "@/lib/authorization";
 import { apiErrorResponse } from "@/lib/http/api-error-response";
 import { parseJsonRequest } from "@/lib/http/parse-json-request";
@@ -26,6 +26,7 @@ import {
   productIdSchema,
   updateProductSchema,
 } from "@/lib/validation/products";
+import { getStorageSystemSettings } from "@/lib/data-access/super-admin-settings";
 
 type ProductRouteContext = {
   params: Promise<{ id: string }>;
@@ -33,15 +34,11 @@ type ProductRouteContext = {
 
 export async function PATCH(request: Request, context: ProductRouteContext) {
   try {
-    const authenticated = await requireUserRole([
-      "seller",
-      "admin",
-      "super_admin",
-    ]);
+    const authenticated = await requireAuthenticatedUser();
     const actor =
-      authenticated.role === "seller"
-        ? await requireMerchantWorkspaceUser("canManageProducts")
-        : authenticated;
+      authenticated.role === "admin" || authenticated.role === "super_admin"
+        ? authenticated
+        : await requireMerchantWorkspaceUser("products.manage");
     const { id } = await context.params;
     const parsedId = productIdSchema.safeParse(id);
     if (!parsedId.success) {
@@ -98,7 +95,12 @@ export async function PATCH(request: Request, context: ProductRouteContext) {
         if (imageEntries.length === 0 && formResult.form.has("imageFile")) {
           imageEntries.push(formResult.form.get("imageFile")!);
         }
-        const images = await readProductImageUploads(imageEntries, false);
+        const storage = await getStorageSystemSettings();
+        const images = await readProductImageUploads(
+          imageEntries,
+          false,
+          storage.maxProductImageMb,
+        );
         if (!images.ok) {
           return Response.json({ error: images.error }, { status: 400 });
         }
@@ -131,7 +133,7 @@ export async function PATCH(request: Request, context: ProductRouteContext) {
   } catch (error) {
     if (error instanceof InvalidProductPricingError) {
       return Response.json(
-        { error: "Previous price must be greater than current price" },
+        { error: error.message },
         { status: 400 },
       );
     }
@@ -155,15 +157,11 @@ export async function PATCH(request: Request, context: ProductRouteContext) {
 
 export async function DELETE(_request: Request, context: ProductRouteContext) {
   try {
-    const authenticated = await requireUserRole([
-      "seller",
-      "admin",
-      "super_admin",
-    ]);
+    const authenticated = await requireAuthenticatedUser();
     const actor =
-      authenticated.role === "seller"
-        ? await requireMerchantWorkspaceUser("canManageProducts")
-        : authenticated;
+      authenticated.role === "admin" || authenticated.role === "super_admin"
+        ? authenticated
+        : await requireMerchantWorkspaceUser("products.manage");
     const { id } = await context.params;
     const parsedId = productIdSchema.safeParse(id);
     if (!parsedId.success) {

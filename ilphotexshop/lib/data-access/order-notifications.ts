@@ -8,23 +8,24 @@ import {
 import { getOrderNotificationCopy, type OrderNotificationEvent } from "@/lib/order-notification-copy";
 import type { Language } from "@/lib/marketplace-i18n";
 
-function isEmailConfigured() {
-  const port = Number(process.env.SMTP_PORT);
+async function isEmailConfigured(transaction: Prisma.TransactionClient) {
+  const settings = await transaction.systemSettings.findUnique({
+    where: { id: "default" },
+    select: { emailEnabled: true, smtpHost: true, smtpPort: true, smtpUser: true, smtpFromEmail: true },
+  });
+  if (settings && !settings.emailEnabled) return false;
+  const host = settings?.smtpHost || process.env.SMTP_HOST;
+  const port = settings?.smtpPort ?? Number(process.env.SMTP_PORT);
+  const user = settings?.smtpUser || process.env.SMTP_USER;
+  const from = settings?.smtpFromEmail || process.env.SMTP_FROM;
   return Boolean(
-    process.env.SMTP_HOST &&
+    host &&
       Number.isInteger(port) &&
       port > 0 &&
       port <= 65535 &&
-      process.env.SMTP_USER &&
+      user &&
       process.env.SMTP_PASSWORD &&
-      process.env.SMTP_FROM,
-  );
-}
-
-function isWhatsAppConfigured() {
-  return Boolean(
-    process.env.WHATSAPP_WEBJS_ENABLED === "true" &&
-      process.env.WHATSAPP_EXPECTED_NUMBER,
+      from,
   );
 }
 
@@ -68,11 +69,12 @@ export async function enqueueOrderNotifications(
   ];
 
   if (order.notifyByEmail) {
+    const emailConfigured = await isEmailConfigured(transaction);
     notifications.push({
       orderId,
       customerId: order.customerId,
       channel: OrderNotificationChannel.email,
-      status: order.customer.email && isEmailConfigured()
+      status: order.customer.email && emailConfigured
         ? OrderNotificationStatus.pending
         : OrderNotificationStatus.unavailable,
       eventType: event,
@@ -81,7 +83,7 @@ export async function enqueueOrderNotifications(
       recipient: order.customer.email,
       error: !order.customer.email
         ? "Customer email address is not available"
-        : isEmailConfigured()
+        : emailConfigured
           ? null
           : "Email provider is not configured",
     });
@@ -92,16 +94,12 @@ export async function enqueueOrderNotifications(
       orderId,
       customerId: order.customerId,
       channel: OrderNotificationChannel.whatsapp,
-      status: isWhatsAppConfigured()
-        ? OrderNotificationStatus.pending
-        : OrderNotificationStatus.unavailable,
+      status: OrderNotificationStatus.unavailable,
       eventType: event,
       title: copy.title,
       body: copy.body,
       recipient: order.deliveryPhone,
-      error: isWhatsAppConfigured()
-        ? null
-        : "WhatsApp provider is not configured",
+      error: "WhatsApp delivery is disabled; select email for order updates",
     });
   }
 

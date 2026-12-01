@@ -135,6 +135,11 @@ const english = {
   buyNowProduct: "Buy {product} now",
   addToCart: "Add to Cart",
   addProduct: "Add {product} to cart",
+  requestQuote: "Request a quote",
+  requestingQuote: "Sending request…",
+  quoteRequestSent: "Request sent. The shop will reply in Messages.",
+  quoteRequestSignIn: "Sign in with a customer account to request a quote.",
+  quoteRequestError: "Could not request a quote. Please try again.",
   addFavorite: "Add {product} to your wishlist",
   removeFavorite: "Remove {product} from your wishlist",
   viewProduct: "View {product}",
@@ -146,6 +151,8 @@ const english = {
   reviewCount: "{count} reviews",
   productDescription:
     "This item is offered by a seller on ILPhotoX Shop. Add it to your cart to continue shopping.",
+  quoteProductDescription:
+    "This product requires a quote. Contact the shop for a final price before ordering.",
   closeProductDetails: "Close product details",
   productBrand: "Brand",
   productSku: "SKU",
@@ -300,6 +307,11 @@ const translations: Record<Language, Record<MessageKey, string>> = {
     buyNowProduct: "Acheter {product} maintenant",
     addToCart: "Ajouter au panier",
     addProduct: "Ajouter {product} au panier",
+    requestQuote: "Demander un devis",
+    requestingQuote: "Envoi de la demande…",
+    quoteRequestSent: "Demande envoyée. La boutique répondra dans Messages.",
+    quoteRequestSignIn: "Connectez-vous avec un compte client pour demander un devis.",
+    quoteRequestError: "Impossible de demander un devis. Réessayez.",
     addFavorite: "Ajouter {product} aux favoris",
     removeFavorite: "Retirer {product} des favoris",
     viewProduct: "Voir {product}",
@@ -311,6 +323,8 @@ const translations: Record<Language, Record<MessageKey, string>> = {
     reviewCount: "{count} avis",
     productDescription:
       "Cet article est proposé par un vendeur sur ILPhotoX Shop. Ajoutez-le à votre panier pour continuer.",
+    quoteProductDescription:
+      "Ce produit nécessite un devis. Contactez la boutique pour obtenir le prix final avant de commander.",
     closeProductDetails: "Fermer les détails du produit",
     productBrand: "Marque",
     productSku: "Référence",
@@ -457,6 +471,11 @@ const translations: Record<Language, Record<MessageKey, string>> = {
     buyNowProduct: "Gura {product} nonaha",
     addToCart: "Ongera mu gatebo",
     addProduct: "Shyira {product} mu gatebo",
+    requestQuote: "Saba igiciro",
+    requestingQuote: "Ubusabe burimo koherezwa…",
+    quoteRequestSent: "Ubusabe bwoherejwe. Shop izagusubiza muri Messages.",
+    quoteRequestSignIn: "Injira ukoresheje konti y’umukiriya kugira ngo usabe igiciro.",
+    quoteRequestError: "Ntibyashobotse gusaba igiciro. Ongera ugerageze.",
     addFavorite: "Ongeramo {product} mu byo wifuza",
     removeFavorite: "Kuramo {product} mu byo wifuza",
     viewProduct: "Reba {product}",
@@ -468,6 +487,8 @@ const translations: Record<Language, Record<MessageKey, string>> = {
     reviewCount: "{count} basize igitekerezo",
     productDescription:
       "Iki gicuruzwa kigurishwa n’umucuruzi uri kuri ILPhotoX Shop. Ongera mu gatebo kugira ngo ukomeze kugura.",
+    quoteProductDescription:
+      "Iki gicuruzwa gisaba kubanza kumvikana ku giciro. Banza uvugane na shop mbere yo kugitumiza.",
     closeProductDetails: "Funga amakuru y’igicuruzwa",
     productBrand: "Brand",
     productSku: "SKU",

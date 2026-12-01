@@ -7,6 +7,7 @@ import {
 } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 import type { PaymentAccountInput } from "@/lib/validation/payment-accounts";
+import { userIdSchema } from "@/lib/validation/users";
 
 export class DuplicatePaymentAccountError extends Error {
   constructor() {
@@ -35,6 +36,27 @@ export async function getSuperAdminPaymentAccounts(
   return prisma.superAdminPaymentAccount.findMany({
     where: { type },
     orderBy: [{ isActive: "desc" }, { type: "asc" }, { provider: "asc" }],
+  });
+}
+
+export async function getSuperAdminPaymentAccountDetail(id: string) {
+  await requireSuperAdminPageUser("/super-admin/payments/bank-accounts");
+  const parsedId = userIdSchema.safeParse(id);
+  if (!parsedId.success) return null;
+
+  return prisma.superAdminPaymentAccount.findUnique({
+    where: { id: parsedId.data },
+    select: {
+      id: true,
+      type: true,
+      provider: true,
+      accountName: true,
+      accountNumber: true,
+      currency: true,
+      isActive: true,
+      createdAt: true,
+      updatedAt: true,
+    },
   });
 }
 

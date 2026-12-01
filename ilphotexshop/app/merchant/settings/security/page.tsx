@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import TwoFactorSettings from "@/components/account/two-factor-settings";
-import { requireMerchantPageUser } from "@/lib/authorization";
+import { requireMerchantPageUser, requireMerchantWorkspacePermission } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 import { getAccountSecuritySessions } from "@/lib/data-access/super-admin-security";
 
@@ -17,6 +17,7 @@ export default function MerchantSecurityPage() {
 }
 
 async function MerchantSecurityContent() {
+  await requireMerchantWorkspacePermission("settings.manage");
   const merchant = await requireMerchantPageUser();
   const [account, sessions] = await Promise.all([
     prisma.user.findUnique({ where: { id: merchant.id }, select: { twoFactorEnabled: true } }),

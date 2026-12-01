@@ -8,32 +8,21 @@ import {
   submitMerchantKyc,
 } from "@/lib/data-access/merchant-kyc";
 import { apiErrorResponse } from "@/lib/http/api-error-response";
+import {
+  maxMerchantKycDocumentBytes,
+  readMerchantKycDocument,
+} from "@/lib/http/merchant-kyc-document";
 import { rateLimitResponse } from "@/lib/http/rate-limit-response";
 import { checkMerchantKycSubmitLimit } from "@/lib/rate-limit";
 import { merchantKycSubmissionSchema } from "@/lib/validation/merchant-kyc";
+import { getStorageSystemSettings } from "@/lib/data-access/super-admin-settings";
+import { getMarketplaceSystemSettings } from "@/lib/data-access/super-admin-settings";
 
-const maxDocumentBytes = 2 * 1024 * 1024;
-const maxFormBytes = maxDocumentBytes * 2 + 64 * 1024;
-const allowedDocumentTypes = new Set([
-  "application/pdf",
-  "image/jpeg",
-  "image/png",
-]);
+const maxFormBytes = maxMerchantKycDocumentBytes * 2 + 64 * 1024;
 
 type FormDataResult =
   | { ok: true; form: FormData }
   | { ok: false; status: 400 | 413; error: string };
-
-type DocumentResult =
-  | {
-      ok: true;
-      document: {
-        bytes: Uint8Array;
-        fileName: string;
-        mimeType: string;
-      };
-    }
-  | { ok: false; error: string };
 
 async function readBoundedFormData(request: Request): Promise<FormDataResult> {
   const contentLength = request.headers.get("content-length");
@@ -89,83 +78,6 @@ async function readBoundedFormData(request: Request): Promise<FormDataResult> {
   }
 }
 
-function detectDocumentType(bytes: Uint8Array) {
-  if (
-    bytes.length >= 5 &&
-    String.fromCharCode(...bytes.slice(0, 5)) === "%PDF-"
-  ) {
-    return "application/pdf";
-  }
-  if (
-    bytes.length >= 3 &&
-    bytes[0] === 0xff &&
-    bytes[1] === 0xd8 &&
-    bytes[2] === 0xff
-  ) {
-    return "image/jpeg";
-  }
-  if (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 &&
-    String.fromCharCode(...bytes.slice(1, 4)) === "PNG" &&
-    bytes[4] === 0x0d &&
-    bytes[5] === 0x0a &&
-    bytes[6] === 0x1a &&
-    bytes[7] === 0x0a
-  ) {
-    return "image/png";
-  }
-  return null;
-}
-
-async function readDocument(
-  value: FormDataEntryValue | null,
-  label: string,
-): Promise<DocumentResult> {
-  if (!(value instanceof File)) {
-    return { ok: false, error: `${label} document is required` };
-  }
-  if (!value.size || value.size > maxDocumentBytes) {
-    return {
-      ok: false,
-      error: `${label} document must be smaller than or equal to 2 MB`,
-    };
-  }
-  if (value.type && !allowedDocumentTypes.has(value.type)) {
-    return {
-      ok: false,
-      error: `${label} must be a PDF, JPEG, or PNG file`,
-    };
-  }
-
-  const bytes = new Uint8Array(await value.arrayBuffer());
-  const mimeType = detectDocumentType(bytes);
-  if (!mimeType || (value.type && value.type !== mimeType)) {
-    return {
-      ok: false,
-      error: `${label} file content does not match an allowed PDF, JPEG, or PNG`,
-    };
-  }
-  const extension =
-    mimeType === "application/pdf"
-      ? "pdf"
-      : mimeType === "image/jpeg"
-        ? "jpg"
-        : "png";
-  const fileName =
-    value.name
-      .replace(/\.[^.]*$/, "")
-      .replace(/[^a-zA-Z0-9._-]/g, "_")
-      .replace(/^\.+/, "")
-      .replace(/\.+$/, "")
-      .slice(0, 255 - extension.length - 1) || "merchant-document";
-
-  return {
-    ok: true,
-    document: { bytes, fileName: `${fileName}.${extension}`, mimeType },
-  };
-}
-
 export async function GET() {
   try {
     const user = await requireUserRole(["customer", "seller"]);
@@ -187,6 +99,13 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const user = await requireUserRole(["customer", "seller"]);
+    const marketplace = await getMarketplaceSystemSettings();
+    if (!marketplace.merchantRegistrationEnabled) {
+      return Response.json(
+        { error: "Merchant registration is currently disabled" },
+        { status: 403 },
+      );
+    }
     const limit = await checkMerchantKycSubmitLimit(user.id);
     if (!limit.allowed) return rateLimitResponse(limit, "merchant KYC submission");
 
@@ -211,16 +130,20 @@ export async function POST(request: Request) {
       );
     }
 
-    const registration = await readDocument(
+    const registration = await readMerchantKycDocument(
       form.get("registrationDocument"),
       "Business registration",
+      true,
+      (await getStorageSystemSettings()).maxKycDocumentMb,
     );
     if (!registration.ok) {
       return Response.json({ error: registration.error }, { status: 400 });
     }
-    const identity = await readDocument(
+    const identity = await readMerchantKycDocument(
       form.get("identityDocument"),
       "Owner identity",
+      true,
+      (await getStorageSystemSettings()).maxKycDocumentMb,
     );
     if (!identity.ok) {
       return Response.json({ error: identity.error }, { status: 400 });

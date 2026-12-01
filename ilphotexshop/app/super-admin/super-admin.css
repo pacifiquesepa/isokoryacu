@@ -15,6 +15,52 @@
   font-size: 14px;
 }
 
+:root[data-button-style="pill"] button,
+:root[data-button-style="pill"] .super-admin-view-action,
+:root[data-button-style="pill"] .super-admin-row-action {
+  border-radius: 999px;
+}
+
+:root[data-button-style="square"] button,
+:root[data-button-style="square"] .super-admin-view-action,
+:root[data-button-style="square"] .super-admin-row-action {
+  border-radius: 2px;
+}
+
+.super-admin-theme-preview {
+  display: grid;
+  min-height: 150px;
+  grid-template-columns: 180px minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--preview-background);
+}
+
+.super-admin-theme-preview aside {
+  background: var(--preview-sidebar);
+}
+
+.super-admin-theme-preview > div {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px;
+}
+
+.super-admin-theme-preview button {
+  min-height: 38px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--preview-primary);
+  color: #fff;
+  padding: 0 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .super-admin-view-action {
   display: inline-flex;
   min-height: 32px;
@@ -2157,6 +2203,95 @@
   padding: 18px 22px 22px;
 }
 
+.super-admin-conversation-thread .merchant-conversation-thread {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.super-admin-conversation-thread .merchant-conversation-message {
+  display: grid;
+  max-width: min(760px, 94%);
+  gap: 7px;
+  justify-self: start;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px 12px 12px 4px;
+  background: #f7f9fc;
+  padding: 12px 15px;
+}
+
+.super-admin-conversation-thread .merchant-conversation-message.is-own-message {
+  justify-self: end;
+  border-color: #c9dcf1;
+  border-radius: 12px 12px 4px 12px;
+  background: #edf5fd;
+}
+
+.super-admin-conversation-thread .merchant-conversation-message > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.super-admin-conversation-thread .merchant-conversation-message time,
+.super-admin-conversation-thread .merchant-message-receipt,
+.super-admin-conversation-thread .merchant-typing-indicator {
+  color: #718196;
+  font-size: 11px;
+}
+
+.super-admin-conversation-thread .merchant-conversation-message > p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.super-admin-conversation-thread .merchant-conversation-message img {
+  display: block;
+  max-width: min(420px, 100%);
+  max-height: 360px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.super-admin-conversation-thread .merchant-conversation-attachment {
+  overflow-wrap: anywhere;
+}
+
+.super-admin-conversation-thread .merchant-conversation-composer {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--admin-border);
+  padding-top: 16px;
+}
+
+.super-admin-conversation-thread .merchant-conversation-composer > label {
+  display: grid;
+  gap: 6px;
+}
+
+.super-admin-conversation-thread .merchant-conversation-composer textarea {
+  width: 100%;
+  border: 1px solid #d5e0eb;
+  border-radius: 7px;
+  background: #fff;
+  padding: 9px 10px;
+  resize: vertical;
+  font: inherit;
+}
+
+.super-admin-conversation-thread .merchant-typing-indicator {
+  margin: 0;
+  font-style: italic;
+}
+
+.super-admin-conversation-thread .merchant-form-error,
+.super-admin-conversation-thread .merchant-form-success {
+  margin: 0;
+}
+
 .super-admin-conversation-actions {
   display: grid;
   gap: 10px;
@@ -3245,6 +3380,157 @@
 
 .super-admin-analytics-table-panel {
   padding: 18px;
+}
+
+.super-admin-location-map-panel {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+}
+
+.super-admin-location-map-panel .super-admin-panel-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.super-admin-location-map {
+  position: relative;
+  width: 100%;
+  height: 360px;
+  min-height: 300px;
+  overflow: hidden;
+  border: 1px solid #dce3ea;
+  border-radius: 9px;
+  background: #f2f5f7;
+}
+
+.super-admin-location-map .leaflet-container {
+  width: 100%;
+  height: 100%;
+  font: inherit;
+}
+
+.super-admin-location-map .leaflet-control-attribution {
+  font-size: 10px;
+}
+
+.super-admin-location-map-empty {
+  display: flex;
+  min-height: 180px;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #c9d4df;
+  border-radius: 9px;
+  color: #647589;
+  text-align: center;
+}
+
+.super-admin-location-map-error {
+  position: absolute;
+  z-index: 1000;
+  top: 10px;
+  left: 10px;
+  margin: 0;
+  border-radius: 6px;
+  background: #fff;
+  color: #9a3030;
+  padding: 8px 10px;
+}
+
+.super-admin-location-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  color: #526579;
+  font-size: 12px;
+}
+
+.super-admin-location-map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.super-admin-location-map-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.super-admin-location-map-legend i.is-delivery {
+  background: #1d5ca7;
+}
+
+.super-admin-location-map-legend i.is-shop {
+  background: #27835f;
+}
+
+.super-admin-location-map-legend i.is-merchant {
+  background: #b94a52;
+}
+
+.super-admin-location-row-actions,
+.super-admin-geocode-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.super-admin-geocode-form label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #526579;
+  font-size: 11px;
+}
+
+.super-admin-geocode-form input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--admin-blue);
+}
+
+.super-admin-geocode-form button {
+  min-height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--admin-blue);
+  color: #fff;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.super-admin-geocode-form button:hover {
+  background: #174f91;
+}
+
+.super-admin-geocoded-status {
+  color: #26734f;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.super-admin-location-error,
+.super-admin-location-success {
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.super-admin-location-error {
+  border: 1px solid #efcaca;
+  background: #fff5f5;
+  color: #9a3030;
+}
+
+.super-admin-location-success {
+  border: 1px solid #b9ddc9;
+  background: #f1fbf5;
+  color: #246a47;
 }
 
 .super-admin-analytics-table-panel .super-admin-panel-heading h2 {

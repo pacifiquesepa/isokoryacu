@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft, PackagePlus } from "lucide-react";
 import MerchantProductForm from "@/components/merchant/product-form";
-import { requireMerchantPageUser } from "@/lib/authorization";
+import { requireMerchantPageUser, requireMerchantWorkspacePermission } from "@/lib/authorization";
 import {
   getActiveMerchantProductSubcategories,
   getActiveProductCategories,
@@ -22,6 +22,7 @@ export default function NewMerchantProductPage() {
 }
 
 async function NewMerchantProductContent() {
+  await requireMerchantWorkspacePermission("products.manage");
   await requireMerchantPageUser();
   const [subcategories, categories] = await Promise.all([
     getActiveMerchantProductSubcategories(),

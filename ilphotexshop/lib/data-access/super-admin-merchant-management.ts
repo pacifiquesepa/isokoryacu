@@ -3,6 +3,7 @@ import "server-only";
 import { Prisma, UserRole } from "@prisma/client";
 import { requireSuperAdminPageUser } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
+import { userIdSchema } from "@/lib/validation/users";
 
 export const MERCHANT_MANAGEMENT_PAGE_SIZE = 20;
 
@@ -62,6 +63,30 @@ export async function getMerchantStaff(search: string, page: number) {
   return { rows, total, page: safePage, pageSize: MERCHANT_MANAGEMENT_PAGE_SIZE, active, inactive, merchants };
 }
 
+export async function getMerchantStaffAssignmentDetail(assignmentId: string) {
+  await requireSuperAdminPageUser("/super-admin/merchants/merchant-staff");
+  const parsedId = userIdSchema.safeParse(assignmentId);
+  if (!parsedId.success) return null;
+
+  return prisma.merchantStaff.findUnique({
+    where: { id: parsedId.data },
+    select: {
+      id: true,
+      role: true,
+      status: true,
+      canManageProducts: true,
+      canManageOrders: true,
+      canManageStaff: true,
+      canManageFinancialProfile: true,
+      createdAt: true,
+      updatedAt: true,
+      merchant: { select: { id: true, name: true, email: true } },
+      user: { select: { id: true, name: true, email: true, isActive: true } },
+      customRole: { select: { name: true, permissions: true } },
+    },
+  });
+}
+
 export async function getMerchantFinancialProfiles(search: string, page: number) {
   await requireSuperAdminPageUser("/super-admin/merchants/merchant-financial-profiles");
   const safePage = Math.max(1, Math.min(page, 500));
@@ -102,6 +127,89 @@ export async function getMerchantFinancialProfiles(search: string, page: number)
     prisma.merchantFinancialProfile.count({ where: { isVerified: false } }),
   ]);
   return { rows, total, page: safePage, pageSize: MERCHANT_MANAGEMENT_PAGE_SIZE, verified, unverified };
+}
+
+export async function getSuperAdminMerchantFinancialProfile(id: string) {
+  await requireSuperAdminPageUser(
+    `/super-admin/merchants/financial-profiles/${id}`,
+  );
+  const profile = await prisma.merchantFinancialProfile.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      accountName: true,
+      bankName: true,
+      bankAccountNumber: true,
+      mobileMoneyProvider: true,
+      mobileMoneyNumber: true,
+      currency: true,
+      isVerified: true,
+      verifiedAt: true,
+      createdAt: true,
+      updatedAt: true,
+      merchant: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          isSuspended: true,
+          isAnonymized: true,
+        },
+      },
+      verifiedBy: { select: { name: true, email: true } },
+    },
+  });
+  if (!profile || profile.merchant.isAnonymized) return null;
+
+  const maskDestination = (value: string | null) => {
+    if (!value) return "Not provided";
+    const normalized = value.replace(/\s+/g, "");
+    return normalized.length <= 4 ? "••••" : `••••${normalized.slice(-4)}`;
+  };
+
+  return {
+    id: profile.id,
+    title: `Payout profile — ${profile.merchant.name}`,
+    subtitle: `${profile.merchant.email} · ${profile.isVerified ? "Verified" : "Unverified"}`,
+    fields: [
+      { label: "Merchant", value: profile.merchant.name },
+      { label: "Merchant email", value: profile.merchant.email },
+      {
+        label: "Merchant access",
+        value: profile.merchant.isSuspended ? "Suspended" : "Active",
+      },
+      { label: "Account holder", value: profile.accountName },
+      { label: "Bank", value: profile.bankName ?? "Not provided" },
+      {
+        label: "Bank account",
+        value: maskDestination(profile.bankAccountNumber),
+      },
+      {
+        label: "Mobile money provider",
+        value: profile.mobileMoneyProvider ?? "Not provided",
+      },
+      {
+        label: "Mobile money number",
+        value: maskDestination(profile.mobileMoneyNumber),
+      },
+      { label: "Currency", value: profile.currency },
+      { label: "Verification", value: profile.isVerified ? "Verified" : "Unverified" },
+      {
+        label: "Verified by",
+        value: profile.verifiedBy
+          ? `${profile.verifiedBy.name} (${profile.verifiedBy.email})`
+          : "Not verified",
+      },
+      {
+        label: "Verified at",
+        value: profile.verifiedAt
+          ? profile.verifiedAt.toISOString()
+          : "Not verified",
+      },
+      { label: "Created", value: profile.createdAt.toISOString() },
+      { label: "Last updated", value: profile.updatedAt.toISOString() },
+    ],
+  };
 }
 
 export async function upsertMerchantStaff(input: {

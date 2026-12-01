@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import CheckoutFlow from "@/components/marketplace/checkout-flow";
 import { getAuthenticatedUser } from "@/lib/authorization";
 import { getDeliverySettings } from "@/lib/data-access/delivery-settings";
+import { getSupportSystemSettings } from "@/lib/data-access/super-admin-settings";
+import { getTaxSystemSettings } from "@/lib/data-access/super-admin-settings";
 import { getActivePaymentAccounts } from "@/lib/data-access/order-payment-proofs";
 
 export const metadata: Metadata = {
@@ -23,9 +25,11 @@ async function CheckoutContent() {
   await connection();
   const user = await getAuthenticatedUser();
   const isCustomer = user?.role === "customer";
-  const [accounts, deliverySettings] = await Promise.all([
+  const [accounts, deliverySettings, supportSettings, taxSettings] = await Promise.all([
     isCustomer ? getActivePaymentAccounts() : Promise.resolve([]),
     getDeliverySettings(),
+    getSupportSystemSettings(),
+    getTaxSystemSettings(),
   ]);
   return (
     <CheckoutFlow
@@ -33,6 +37,8 @@ async function CheckoutContent() {
       customerName={user?.name ?? ""}
       userRole={user?.role ?? null}
       deliverySettings={deliverySettings}
+      supportSettings={supportSettings}
+      taxSettings={taxSettings}
     />
   );
 }

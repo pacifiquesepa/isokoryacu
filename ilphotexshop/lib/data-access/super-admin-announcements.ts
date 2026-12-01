@@ -88,6 +88,45 @@ export async function getSuperAdminAnnouncementHistory(
   }));
 }
 
+export async function getSuperAdminAnnouncementDetail(id: string) {
+  await requireSuperAdminPageUser("/super-admin/communication/announcements");
+  const announcement = await prisma.announcement.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      title: true,
+      message: true,
+      audience: true,
+      priority: true,
+      startsAt: true,
+      endsAt: true,
+      cancelledAt: true,
+      createdAt: true,
+      updatedAt: true,
+      createdBy: { select: { name: true } },
+      cancelledBy: { select: { name: true } },
+      _count: { select: { recipients: true, dismissals: true } },
+    },
+  });
+  if (!announcement) return null;
+
+  const now = new Date();
+  return {
+    ...announcement,
+    createdByName: announcement.createdBy.name,
+    cancelledByName: announcement.cancelledBy?.name ?? null,
+    recipientCount: announcement._count.recipients,
+    dismissalCount: announcement._count.dismissals,
+    status: announcement.cancelledAt
+      ? "cancelled" as const
+      : announcement.endsAt <= now
+        ? "expired" as const
+        : announcement.startsAt > now
+          ? "scheduled" as const
+          : "live" as const,
+  };
+}
+
 export async function createSuperAdminAnnouncement(
   actorId: string,
   input: CreateAnnouncementInput,

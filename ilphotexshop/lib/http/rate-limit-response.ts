@@ -10,6 +10,19 @@ export function rateLimitResponse(
       { status: 503 },
     );
   }
+  if (result.reason === "unavailable") {
+    return Response.json(
+      { error: `${resource} rate limiting is temporarily unavailable` },
+      {
+        status: 503,
+        headers: {
+          "Retry-After": String(
+            Math.max(1, Math.ceil((result.reset - Date.now()) / 1000)),
+          ),
+        },
+      },
+    );
+  }
 
   return Response.json(
     { error: `Too many ${resource} requests` },

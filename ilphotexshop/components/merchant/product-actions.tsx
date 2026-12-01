@@ -8,9 +8,11 @@ import { useState } from "react";
 export default function MerchantProductActions({
   id,
   archived = false,
+  canManage = true,
 }: {
   id: string;
   archived?: boolean;
+  canManage?: boolean;
 }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
@@ -82,6 +84,7 @@ export default function MerchantProductActions({
       >
         <Eye aria-hidden="true" size={15} /> View
       </Link>
+      {canManage && <>
       <Link
         aria-label="Edit product"
         className="merchant-table-action"
@@ -126,6 +129,7 @@ export default function MerchantProductActions({
         </button>
       )}
       {error && <span aria-live="polite" className="merchant-form-error">{error}</span>}
+      </>}
     </span>
   );
 }

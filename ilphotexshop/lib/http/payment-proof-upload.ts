@@ -99,14 +99,16 @@ function detectMimeType(bytes: Uint8Array) {
 
 export async function readPaymentProofDocument(
   value: FormDataEntryValue | null,
+  maxMb = 2,
 ): Promise<PaymentProofDocumentResult> {
   if (!(value instanceof File)) {
     return { ok: false, error: "A payment receipt is required" };
   }
-  if (!value.size || value.size > maxDocumentBytes) {
+  const effectiveMaxBytes = maxMb * 1024 * 1024;
+  if (!value.size || value.size > effectiveMaxBytes) {
     return {
       ok: false,
-      error: "Payment receipt must be smaller than or equal to 2 MB",
+      error: `Payment receipt must be smaller than or equal to ${maxMb} MB`,
     };
   }
 

@@ -23,6 +23,8 @@ export type MerchantProductFormValues = {
   category?: string;
   price?: number;
   previousPrice?: number | null;
+  minimumPrice?: number | null;
+  maximumPrice?: number | null;
   image?: string;
   images?: { id: string; sortOrder: number }[];
   location?: string;
@@ -79,6 +81,11 @@ export default function MerchantProductForm({
         ? "schedule"
         : "review",
   );
+  const [pricingMode, setPricingMode] = useState<"fixed" | "quote">(
+    product?.minimumPrice != null && product.maximumPrice != null
+      ? "quote"
+      : "fixed",
+  );
   const [specifications, setSpecifications] = useState<Specification[]>(
     product?.specifications?.length
       ? product.specifications
@@ -102,6 +109,25 @@ export default function MerchantProductForm({
     setNotice("");
 
     const formData = new FormData(event.currentTarget);
+    if (pricingMode === "quote") {
+      const minimumPrice = Number(formData.get("minimumPrice"));
+      const maximumPrice = Number(formData.get("maximumPrice"));
+      if (
+        !Number.isSafeInteger(minimumPrice) ||
+        !Number.isSafeInteger(maximumPrice) ||
+        minimumPrice < 1 ||
+        maximumPrice < minimumPrice
+      ) {
+        setError("Enter a valid minimum and maximum price range.");
+        setBusy(false);
+        return;
+      }
+      formData.set("price", String(minimumPrice));
+      formData.set("previousPrice", "");
+    } else {
+      formData.set("minimumPrice", "");
+      formData.set("maximumPrice", "");
+    }
     const populatedSpecifications = specifications.filter(
       ({ name, value }) => name.trim() && value.trim(),
     );
@@ -268,33 +294,90 @@ export default function MerchantProductForm({
             ))}
           </select>
         </div>
-        <div className="merchant-form-field">
-          <label htmlFor="merchant-product-price">Price (RWF)</label>
-          <input
-            defaultValue={product?.price ?? ""}
-            id="merchant-product-price"
-            max={1_000_000_000}
-            min={1}
-            name="price"
-            required
-            step={1}
-            type="number"
-          />
-          <small>Your listed price; the platform fee is added to the customer-facing price.</small>
-        </div>
-        <div className="merchant-form-field">
-          <label htmlFor="merchant-product-previous-price">Previous price (RWF)</label>
-          <input
-            defaultValue={product?.previousPrice ?? ""}
-            id="merchant-product-previous-price"
-            max={1_000_000_000}
-            min={1}
-            name="previousPrice"
-            step={1}
-            type="number"
-          />
-          <small>Leave blank if the product is not discounted.</small>
-        </div>
+        <fieldset className="merchant-publication-field">
+          <legend>Pricing type</legend>
+          <label>
+            <input
+              checked={pricingMode === "fixed"}
+              name="pricingMode"
+              onChange={() => setPricingMode("fixed")}
+              type="radio"
+              value="fixed"
+            />
+            Fixed price
+          </label>
+          <label>
+            <input
+              checked={pricingMode === "quote"}
+              name="pricingMode"
+              onChange={() => setPricingMode("quote")}
+              type="radio"
+              value="quote"
+            />
+            Request a quote
+          </label>
+        </fieldset>
+        {pricingMode === "fixed" ? (
+          <>
+            <div className="merchant-form-field">
+              <label htmlFor="merchant-product-price">Price (RWF)</label>
+              <input
+                defaultValue={product?.price ?? ""}
+                id="merchant-product-price"
+                max={1_000_000_000}
+                min={1}
+                name="price"
+                required
+                step={1}
+                type="number"
+              />
+              <small>Your listed price; the platform fee is added to the customer-facing price.</small>
+            </div>
+            <div className="merchant-form-field">
+              <label htmlFor="merchant-product-previous-price">Previous price (RWF)</label>
+              <input
+                defaultValue={product?.previousPrice ?? ""}
+                id="merchant-product-previous-price"
+                max={1_000_000_000}
+                min={1}
+                name="previousPrice"
+                step={1}
+                type="number"
+              />
+              <small>Leave blank if the product is not discounted.</small>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="merchant-form-field">
+              <label htmlFor="merchant-product-minimum-price">Minimum price (RWF)</label>
+              <input
+                defaultValue={product?.minimumPrice ?? ""}
+                id="merchant-product-minimum-price"
+                max={1_000_000_000}
+                min={1}
+                name="minimumPrice"
+                required
+                step={1}
+                type="number"
+              />
+            </div>
+            <div className="merchant-form-field">
+              <label htmlFor="merchant-product-maximum-price">Maximum price (RWF)</label>
+              <input
+                defaultValue={product?.maximumPrice ?? ""}
+                id="merchant-product-maximum-price"
+                max={1_000_000_000}
+                min={1}
+                name="maximumPrice"
+                required
+                step={1}
+                type="number"
+              />
+              <small>Customers will contact your shop to receive a final price; they cannot check out at this range.</small>
+            </div>
+          </>
+        )}
         <div className="merchant-form-field">
           <label htmlFor="merchant-product-stock">Stock quantity</label>
           <input

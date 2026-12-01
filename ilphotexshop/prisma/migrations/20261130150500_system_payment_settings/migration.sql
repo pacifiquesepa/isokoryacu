@@ -1,0 +1,7 @@
+ALTER TABLE "SystemSettings"
+ADD COLUMN "taxEnabled" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN "taxRateBasisPoints" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN "platformCommissionBasisPoints" INTEGER NOT NULL DEFAULT 200,
+ADD COLUMN "settlementSchedule" VARCHAR(20) NOT NULL DEFAULT 'weekly',
+ADD COLUMN "refundsEnabled" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN "refundDeadlineDays" INTEGER NOT NULL DEFAULT 7;

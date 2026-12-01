@@ -2,6 +2,7 @@ import "server-only";
 
 import { ProductStockMovementType, Prisma } from "@prisma/client";
 import type { ProductStockMovementType as MovementType } from "@prisma/client";
+import { getLowStockThreshold } from "@/lib/commerce/pricing";
 
 type StockItem = {
   id: string;
@@ -24,16 +25,60 @@ async function lockProduct(
   productId: string,
 ) {
   const rows = await transaction.$queryRaw<
-    { id: string; name: string; stockQuantity: number; isPublished: boolean }[]
+    {
+      id: string;
+      name: string;
+      stockQuantity: number;
+      isPublished: boolean;
+      ownerId: string | null;
+      lowStockThreshold: number | null;
+      categoryLowStockThreshold: number | null;
+    }[]
   >(
     Prisma.sql`
-      SELECT "id", "name", "stockQuantity", "isPublished"
-      FROM "Product"
-      WHERE "id" = ${productId}
-      FOR UPDATE
+      SELECT p."id", p."name", p."stockQuantity", p."isPublished", p."ownerId",
+             p."lowStockThreshold", c."lowStockThreshold" AS "categoryLowStockThreshold"
+      FROM "Product" p
+      LEFT JOIN "ProductCategoryCatalog" c ON c."slug" = p."category"
+      WHERE p."id" = ${productId}
+      FOR UPDATE OF p
     `,
   );
   return rows[0] ?? null;
+}
+
+async function createLowStockNotification(
+  transaction: StockTransaction,
+  product: {
+    id: string;
+    name: string;
+    ownerId: string | null;
+    lowStockThreshold: number | null;
+    categoryLowStockThreshold: number | null;
+  },
+  quantityBefore: number | null,
+  quantityAfter: number,
+) {
+  const threshold = getLowStockThreshold(
+    product.lowStockThreshold,
+    product.categoryLowStockThreshold,
+  );
+  if (
+    !product.ownerId ||
+    quantityAfter > threshold ||
+    (quantityBefore !== null && quantityBefore <= threshold)
+  ) {
+    return;
+  }
+  await transaction.merchantNotification.create({
+    data: {
+      merchantId: product.ownerId,
+      title: "Low stock alert",
+      message: `${product.name} has ${quantityAfter} unit${quantityAfter === 1 ? "" : "s"} remaining (alert threshold: ${threshold}).`,
+      type: "inventory_low_stock",
+      linkUrl: "/merchant/inventory/alerts",
+    },
+  });
 }
 
 async function changeQuantity(
@@ -76,6 +121,12 @@ async function changeQuantity(
       sourceKey: input.sourceKey,
     },
   });
+  await createLowStockNotification(
+    transaction,
+    product,
+    product.stockQuantity,
+    quantityAfter,
+  );
 }
 
 export async function recordOpeningStock(
@@ -83,19 +134,41 @@ export async function recordOpeningStock(
   product: { id: string; name: string; stockQuantity: number },
   actorId: string,
 ) {
-  if (product.stockQuantity <= 0) return;
-  await transaction.productStockMovement.create({
-    data: {
-      productId: product.id,
-      actorId,
-      productName: product.name,
-      type: ProductStockMovementType.opening_balance,
-      quantityChange: product.stockQuantity,
-      quantityBefore: 0,
-      quantityAfter: product.stockQuantity,
-      reason: "Opening stock",
+  const inventory = await transaction.product.findUnique({
+    where: { id: product.id },
+    select: {
+      ownerId: true,
+      lowStockThreshold: true,
+      categoryInfo: { select: { lowStockThreshold: true } },
     },
   });
+  if (!inventory) throw new Error("Product not found while recording opening stock");
+  if (product.stockQuantity > 0) {
+    await transaction.productStockMovement.create({
+      data: {
+        productId: product.id,
+        actorId,
+        productName: product.name,
+        type: ProductStockMovementType.opening_balance,
+        quantityChange: product.stockQuantity,
+        quantityBefore: 0,
+        quantityAfter: product.stockQuantity,
+        reason: "Opening stock",
+      },
+    });
+  }
+  await createLowStockNotification(
+    transaction,
+    {
+      id: product.id,
+      name: product.name,
+      ownerId: inventory.ownerId,
+      lowStockThreshold: inventory.lowStockThreshold,
+      categoryLowStockThreshold: inventory.categoryInfo.lowStockThreshold,
+    },
+    null,
+    product.stockQuantity,
+  );
 }
 
 export async function recordOrderSale(
@@ -198,5 +271,11 @@ export async function adjustProductStock(
       reason: input.reason,
     },
   });
+  await createLowStockNotification(
+    transaction,
+    product,
+    product.stockQuantity,
+    quantityAfter,
+  );
   return true;
 }

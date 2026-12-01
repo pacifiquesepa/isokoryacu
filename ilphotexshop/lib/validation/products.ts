@@ -100,41 +100,114 @@ const productFieldsSchema = z.object({
     .max(1_000_000_000)
     .nullable()
     .optional(),
+  minimumPrice: z
+    .number()
+    .int()
+    .min(1)
+    .max(1_000_000_000)
+    .nullable()
+    .optional(),
+  maximumPrice: z
+    .number()
+    .int()
+    .min(1)
+    .max(1_000_000_000)
+    .nullable()
+    .optional(),
   image: productImageSchema,
   location: z.string().trim().min(2).max(120),
   stockQuantity: z.number().int().min(0).max(1_000_000),
   lowStockThreshold: z.number().int().min(0).max(1_000_000).nullable().optional(),
 });
 
+function validateProductPricing(
+  value: {
+    price?: number;
+    previousPrice?: number | null;
+    minimumPrice?: number | null;
+    maximumPrice?: number | null;
+  },
+  context: z.RefinementCtx,
+) {
+  const hasRange =
+    value.minimumPrice != null ||
+    value.maximumPrice != null;
+  if (!hasRange) {
+    if (
+      value.price !== undefined &&
+      value.previousPrice != null &&
+      value.previousPrice <= value.price
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["previousPrice"],
+        message: "Previous price must be greater than current price",
+      });
+    }
+    return;
+  }
+
+  if (value.minimumPrice == null) {
+    context.addIssue({
+      code: "custom",
+      path: ["minimumPrice"],
+      message: "Both minimum and maximum prices are required for a quote-only product",
+    });
+  }
+  if (value.maximumPrice == null) {
+    context.addIssue({
+      code: "custom",
+      path: ["maximumPrice"],
+      message: "Both minimum and maximum prices are required for a quote-only product",
+    });
+  }
+  if (
+    value.minimumPrice != null &&
+    value.maximumPrice != null &&
+    value.minimumPrice > value.maximumPrice
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["maximumPrice"],
+      message: "Maximum price must be greater than or equal to minimum price",
+    });
+  }
+  if (
+    value.minimumPrice != null &&
+    value.price !== undefined &&
+    value.price !== value.minimumPrice
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["price"],
+      message: "Quote-only products must use the minimum price as their base price",
+    });
+  }
+  if (value.previousPrice != null) {
+    context.addIssue({
+      code: "custom",
+      path: ["previousPrice"],
+      message: "Quote-only products cannot have a previous price",
+    });
+  }
+}
+
 export const createProductSchema = productFieldsSchema
   .strict()
-  .refine(
-    ({ price, previousPrice }) =>
-      previousPrice == null || previousPrice > price,
-    {
-      path: ["previousPrice"],
-      message: "Previous price must be greater than current price",
-    },
-  );
+  .superRefine(validateProductPricing);
 
 export const createProductMetadataSchema = productFieldsSchema
   .omit({ image: true })
   .strict()
-  .refine(
-    ({ price, previousPrice }) =>
-      previousPrice == null || previousPrice > price,
-    {
-      path: ["previousPrice"],
-      message: "Previous price must be greater than current price",
-    },
-  );
+  .superRefine(validateProductPricing);
 
 export const updateProductSchema = productFieldsSchema
   .partial()
   .strict()
   .refine((fields) => Object.keys(fields).length > 0, {
     message: "At least one product field must be provided",
-  });
+  })
+  .superRefine(validateProductPricing);
 
 export const publishProductSchema = z
   .object({ isPublished: z.boolean() })

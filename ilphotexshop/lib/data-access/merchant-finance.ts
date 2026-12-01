@@ -6,17 +6,20 @@ import {
   OrderPaymentMode,
   OrderPaymentProofStatus,
   OrderStatus,
+  type OrderStatus as OrderStatusValue,
   PaymentAccountType,
   Prisma,
   RefundStatus,
   UserRole,
 } from "@prisma/client";
+import bcrypt from "bcryptjs";
 import type { User } from "@prisma/client";
 import {
   AuthorizationDeniedError,
   requireSuperAdminPageUser,
 } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
+import { decryptTotpSecret, verifyTotp } from "@/lib/security-totp";
 import type {
   MerchantFinancialChange,
   MerchantFinancialChangeReview,
@@ -24,6 +27,26 @@ import type {
 } from "@/lib/validation/merchant-finance";
 
 type MerchantActor = Pick<User, "id" | "role">;
+
+export type MerchantFinanceOrder = {
+  id: string;
+  status: OrderStatusValue;
+  currency: string;
+  createdAt: Date;
+  paymentStatus: "verified" | "pending";
+  totalSales: number;
+  grossEarnings: number;
+  platformCommission: number;
+  refundDeduction: number;
+  netEarnings: number;
+  refundStatus: "pending" | "refunded" | null;
+  items: {
+    productName: string;
+    quantity: number;
+    merchantEarnings: number;
+    platformCommission: number;
+  }[];
+};
 
 const eligibleItemsWhere = (merchantId: string): Prisma.OrderItemWhereInput => ({
   sellerId: merchantId,
@@ -185,9 +208,363 @@ export async function getMerchantFinanceData(actor: MerchantActor) {
   };
 }
 
+export async function getMerchantPayoutHistory(
+  actor: MerchantActor,
+  options: {
+    page?: number;
+    limit?: number;
+    status?: MerchantPayoutStatus;
+    processedFrom?: Date;
+    processedTo?: Date;
+  } = {},
+) {
+  assertMerchant(actor);
+  const limit = Math.max(1, Math.min(options.limit ?? 50, 100));
+  const where: Prisma.MerchantPayoutWhereInput = {
+    merchantId: actor.id,
+    ...(options.status ? { status: options.status } : {}),
+    ...(options.processedFrom || options.processedTo
+      ? {
+          processedAt: {
+            ...(options.processedFrom ? { gte: options.processedFrom } : {}),
+            ...(options.processedTo ? { lt: options.processedTo } : {}),
+          },
+        }
+      : {}),
+  };
+  const result = await prisma.$transaction(async (transaction) => {
+    const total = await transaction.merchantPayout.count({ where });
+    const pageCount = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(
+      Math.max(1, Math.floor(options.page ?? 1)),
+      pageCount,
+    );
+    const payouts = await transaction.merchantPayout.findMany({
+      where,
+      select: {
+        id: true,
+        amount: true,
+        currency: true,
+        status: true,
+        destinationName: true,
+        destinationType: true,
+        destinationProvider: true,
+        destinationNumber: true,
+        transactionReference: true,
+        reviewNote: true,
+        requestedAt: true,
+        processedAt: true,
+      },
+      orderBy: [{ requestedAt: "desc" }, { id: "desc" }],
+      take: limit,
+      skip: (page - 1) * limit,
+    });
+    return { payouts, page, pageCount, total };
+  });
+  return {
+    ...result,
+    payouts: result.payouts.map(({ destinationNumber, ...payout }) => ({
+      ...payout,
+      destinationNumber: maskDestination(destinationNumber),
+    })),
+  };
+}
+
 export async function getMerchantFinanceSummary(actor: MerchantActor) {
   assertMerchant(actor);
   return getBalance(prisma, actor.id);
+}
+
+export type MerchantPayoutRow = {
+  id: string;
+  amount: number;
+  currency: string;
+  status: MerchantPayoutStatus;
+  destinationName: string;
+  destinationType: PaymentAccountType;
+  destinationProvider: string;
+  destinationNumber: string;
+  transactionReference: string | null;
+  reviewNote: string | null;
+  requestedAt: Date;
+  processedAt: Date | null;
+};
+
+type MerchantFinanceDateRange = {
+  from?: Date;
+  to?: Date;
+};
+
+function getPaidOrderConditions(range: MerchantFinanceDateRange = {}) {
+  return {
+    AND: [
+      {
+        OR: [
+          {
+            paymentProofs: {
+              some: { status: OrderPaymentProofStatus.approved },
+            },
+          },
+          {
+            paymentMode: OrderPaymentMode.cash_on_delivery,
+            cashCollectedAt: { not: null },
+          },
+        ],
+      },
+      ...(range.from || range.to
+        ? [
+            {
+              createdAt: {
+                ...(range.from ? { gte: range.from } : {}),
+                ...(range.to ? { lt: range.to } : {}),
+              },
+            },
+          ]
+        : []),
+    ],
+  } satisfies Prisma.OrderWhereInput;
+}
+
+export async function getMerchantFinanceEarnings(
+  actor: MerchantActor,
+  range: MerchantFinanceDateRange = {},
+) {
+  assertMerchant(actor);
+  const paidConditions = getPaidOrderConditions(range);
+  const [completedSales, pendingSales, refunds, balance] = await Promise.all([
+    prisma.orderItem.aggregate({
+      where: {
+        sellerId: actor.id,
+        order: { is: { status: OrderStatus.fulfilled, ...paidConditions } },
+      },
+      _sum: {
+        lineTotal: true,
+        merchantLineTotal: true,
+        platformCommissionTotal: true,
+      },
+    }),
+    prisma.orderItem.aggregate({
+      where: {
+        sellerId: actor.id,
+        order: {
+          is: {
+            status: { notIn: [OrderStatus.fulfilled, OrderStatus.cancelled] },
+            ...paidConditions,
+          },
+        },
+      },
+      _sum: { merchantLineTotal: true },
+    }),
+    prisma.orderRefund.findMany({
+      where: {
+        status: RefundStatus.refunded,
+        order: {
+          items: { some: { sellerId: actor.id } },
+          ...(range.from || range.to
+            ? {
+                createdAt: {
+                  ...(range.from ? { gte: range.from } : {}),
+                  ...(range.to ? { lt: range.to } : {}),
+                },
+              }
+            : {}),
+        },
+      },
+      select: {
+        amount: true,
+        order: {
+          select: {
+            id: true,
+            subtotal: true,
+            items: {
+              where: { sellerId: actor.id },
+              select: { merchantLineTotal: true },
+            },
+          },
+        },
+      },
+    }),
+    getBalance(prisma, actor.id),
+  ]);
+  const refundsByOrder = new Map<string, {
+    amount: number;
+    subtotal: number;
+    merchantSales: number;
+  }>();
+  for (const refund of refunds) {
+    const current = refundsByOrder.get(refund.order.id);
+    refundsByOrder.set(refund.order.id, {
+      amount: (current?.amount ?? 0) + refund.amount,
+      subtotal: refund.order.subtotal,
+      merchantSales:
+        current?.merchantSales ??
+        refund.order.items.reduce((sum, item) => sum + item.merchantLineTotal, 0),
+    });
+  }
+  const refundDeductions = [...refundsByOrder.values()].reduce(
+    (total, refund) => {
+      if (refund.subtotal <= 0) return total;
+      const boundedRefund = Math.min(refund.amount, refund.subtotal);
+      return total + Math.round(
+        boundedRefund * Math.min(1, refund.merchantSales / refund.subtotal),
+      );
+    },
+    0,
+  );
+  const totalSales = completedSales._sum.lineTotal ?? 0;
+  const grossEarnings = completedSales._sum.merchantLineTotal ?? 0;
+  return {
+    totalSales,
+    grossEarnings,
+    platformCommission: completedSales._sum.platformCommissionTotal ?? 0,
+    refundDeductions,
+    netEarnings: grossEarnings - refundDeductions,
+    pendingEarnings: pendingSales._sum.merchantLineTotal ?? 0,
+    eligibleEarnings: balance.earned,
+    availableBalance: balance.available,
+    reservedPayouts: balance.reserved,
+    totalPaidOut: balance.paid,
+  };
+}
+
+export async function getMerchantFinanceOrderHistory(
+  actor: MerchantActor,
+  options: {
+    page?: number;
+    limit?: number;
+    from?: Date;
+    to?: Date;
+    pendingOnly?: boolean;
+    settledOnly?: boolean;
+  } = {},
+): Promise<{
+  orders: MerchantFinanceOrder[];
+  page: number;
+  pageCount: number;
+  total: number;
+}> {
+  assertMerchant(actor);
+  const limit = Math.max(1, Math.min(options.limit ?? 50, 100));
+  const where: Prisma.OrderWhereInput = {
+    items: { some: { sellerId: actor.id } },
+    ...(options.from || options.to
+      ? {
+          createdAt: {
+            ...(options.from ? { gte: options.from } : {}),
+            ...(options.to ? { lt: options.to } : {}),
+          },
+        }
+      : {}),
+    ...(options.pendingOnly
+      ? {
+          status: { notIn: [OrderStatus.fulfilled, OrderStatus.cancelled] },
+          ...getPaidOrderConditions(),
+        }
+      : {}),
+    ...(options.settledOnly
+      ? {
+          status: OrderStatus.fulfilled,
+          ...getPaidOrderConditions({
+            ...(options.from ? { from: options.from } : {}),
+            ...(options.to ? { to: options.to } : {}),
+          }),
+        }
+      : {}),
+  };
+  const result = await prisma.$transaction(async (transaction) => {
+    const total = await transaction.order.count({ where });
+    const pageCount = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(
+      Math.max(1, Math.floor(options.page ?? 1)),
+      pageCount,
+    );
+    const orders = await transaction.order.findMany({
+      where,
+      select: {
+        id: true,
+        status: true,
+        currency: true,
+        subtotal: true,
+        createdAt: true,
+        paymentMode: true,
+        cashCollectedAt: true,
+        paymentProofs: {
+          where: { status: OrderPaymentProofStatus.approved },
+          select: { id: true },
+        },
+        items: {
+          where: { sellerId: actor.id },
+          select: {
+            productName: true,
+            quantity: true,
+            lineTotal: true,
+            merchantLineTotal: true,
+            platformCommissionTotal: true,
+          },
+        },
+        refunds: {
+          select: { amount: true, status: true, currency: true },
+        },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit,
+      skip: (page - 1) * limit,
+    });
+    return { orders, page, pageCount, total };
+  });
+  return {
+    ...result,
+    orders: result.orders.map((order) => {
+      const totalSales = order.items.reduce((sum, item) => sum + item.lineTotal, 0);
+      const grossEarnings = order.items.reduce(
+        (sum, item) => sum + item.merchantLineTotal,
+        0,
+      );
+      const platformCommission = order.items.reduce(
+        (sum, item) => sum + item.platformCommissionTotal,
+        0,
+      );
+      const refundedAmount = order.refunds
+        .filter((refund) => refund.status === RefundStatus.refunded)
+        .reduce((sum, refund) => sum + refund.amount, 0);
+      const allocatedRefund = order.subtotal > 0
+        ? Math.round(
+            Math.min(refundedAmount, order.subtotal) *
+            Math.min(1, grossEarnings / order.subtotal),
+          )
+        : 0;
+      const refundStatus = order.refunds.some((refund) =>
+        refund.status === RefundStatus.requested ||
+        refund.status === RefundStatus.approved,
+      )
+        ? "pending"
+        : order.refunds.some((refund) => refund.status === RefundStatus.refunded)
+          ? "refunded"
+          : null;
+      return {
+        id: order.id,
+        status: order.status,
+        currency: order.currency.trim(),
+        createdAt: order.createdAt,
+        paymentStatus:
+          order.paymentProofs.length > 0 || order.cashCollectedAt
+            ? "verified"
+            : "pending",
+        totalSales,
+        grossEarnings,
+        platformCommission,
+        refundDeduction: allocatedRefund,
+        netEarnings: grossEarnings - allocatedRefund,
+        refundStatus,
+        items: order.items.map((item) => ({
+          productName: item.productName,
+          quantity: item.quantity,
+          merchantEarnings: item.merchantLineTotal,
+          platformCommission: item.platformCommissionTotal,
+        })),
+      };
+    }),
+  };
 }
 
 export class MerchantPayoutNotAvailableError extends Error {
@@ -211,6 +588,20 @@ export class MerchantFinancialChangeConflictError extends Error {
   }
 }
 
+export class MerchantFinancialChangeAuthenticatorRequiredError extends Error {
+  constructor() {
+    super("Authenticator two-factor authentication must be enabled first");
+    this.name = "MerchantFinancialChangeAuthenticatorRequiredError";
+  }
+}
+
+export class MerchantFinancialChangeVerificationError extends Error {
+  constructor() {
+    super("Password or authenticator code is invalid");
+    this.name = "MerchantFinancialChangeVerificationError";
+  }
+}
+
 export async function createMerchantPayoutRequest(
   actor: MerchantActor,
   amount: number,
@@ -222,6 +613,19 @@ export async function createMerchantPayoutRequest(
       await transaction.$queryRaw(
         Prisma.sql`SELECT "id" FROM "User" WHERE "id" = ${actor.id} FOR UPDATE`,
       );
+      const pendingChange =
+        await transaction.merchantFinancialChangeRequest.findFirst({
+          where: {
+            merchantId: actor.id,
+            status: MerchantFinancialChangeStatus.pending,
+          },
+          select: { id: true },
+        });
+      if (pendingChange) {
+        throw new MerchantPayoutNotAvailableError(
+          "New payout requests are paused while a payout account change awaits review",
+        );
+      }
       const profile = await transaction.merchantFinancialProfile.findUnique({
         where: { merchantId: actor.id },
       });
@@ -277,12 +681,51 @@ export async function createMerchantPayoutRequest(
 export async function createMerchantFinancialChangeRequest(
   actor: MerchantActor,
   input: MerchantFinancialChange,
+  verification: { password: string; authenticatorCode: string },
 ) {
   assertMerchant(actor);
   return prisma.$transaction(async (transaction) => {
     await transaction.$queryRaw(
       Prisma.sql`SELECT "id" FROM "User" WHERE "id" = ${actor.id} FOR UPDATE`,
     );
+    const account = await transaction.user.findUnique({
+      where: { id: actor.id },
+      select: {
+        role: true,
+        isActive: true,
+        archivedAt: true,
+        isSuspended: true,
+        isAnonymized: true,
+        passwordHash: true,
+        twoFactorEnabled: true,
+        twoFactorSecret: true,
+      },
+    });
+    if (
+      !account ||
+      account.role !== UserRole.seller ||
+      !account.isActive ||
+      account.archivedAt ||
+      account.isSuspended ||
+      account.isAnonymized
+    ) {
+      throw new AuthorizationDeniedError();
+    }
+    if (!account.twoFactorEnabled || !account.twoFactorSecret) {
+      throw new MerchantFinancialChangeAuthenticatorRequiredError();
+    }
+    if (!(await bcrypt.compare(verification.password, account.passwordHash))) {
+      throw new MerchantFinancialChangeVerificationError();
+    }
+    if (
+      !verifyTotp(
+        decryptTotpSecret(account.twoFactorSecret),
+        verification.authenticatorCode,
+      )
+    ) {
+      throw new MerchantFinancialChangeVerificationError();
+    }
+
     const pending = await transaction.merchantFinancialChangeRequest.findFirst({
       where: {
         merchantId: actor.id,
@@ -386,6 +829,7 @@ export async function getSuperAdminFinancialChangeRequests() {
       reviewNote: true,
       requestedAt: true,
       reviewedAt: true,
+      reviewedBy: { select: { name: true, email: true } },
       merchant: { select: { id: true, name: true, email: true } },
     },
     orderBy: [{ status: "asc" }, { requestedAt: "desc" }],

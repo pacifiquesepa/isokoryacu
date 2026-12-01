@@ -14,7 +14,7 @@ const ticketSchema = z
 
 export async function POST(request: Request) {
   try {
-    const merchant = await requireMerchantWorkspaceUser("canManageOrders");
+    const merchant = await requireMerchantWorkspaceUser("support.manage");
     const body = await parseJsonRequest(request, ticketSchema);
     if (!body.success) return body.response;
     const ticket = await prisma.supportTicket.create({

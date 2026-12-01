@@ -5,6 +5,10 @@ import { parseJsonRequest } from "@/lib/http/parse-json-request";
 import { rateLimitResponse } from "@/lib/http/rate-limit-response";
 import { checkPaymentAccountMutationLimit } from "@/lib/rate-limit";
 import {
+  SensitiveActionReauthenticationError,
+  verifySensitiveActionReauthentication,
+} from "@/lib/sensitive-action-reauth";
+import {
   paymentAccountIdSchema,
   paymentAccountStatusSchema,
 } from "@/lib/validation/payment-accounts";
@@ -30,6 +34,11 @@ export async function PATCH(
 
     const body = await parseJsonRequest(request, paymentAccountStatusSchema);
     if (!body.success) return body.response;
+    await verifySensitiveActionReauthentication(
+      actor.id,
+      body.data.password,
+      body.data.authenticatorCode,
+    );
 
     const account = await updateSuperAdminPaymentAccountStatus(
       actor.id,
@@ -44,6 +53,9 @@ export async function PATCH(
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
+    if (error instanceof SensitiveActionReauthenticationError) {
+      return Response.json({ error: error.message }, { status: 403 });
+    }
     return apiErrorResponse(
       error,
       "Failed to update payment account",

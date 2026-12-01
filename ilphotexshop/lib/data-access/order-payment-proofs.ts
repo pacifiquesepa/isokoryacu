@@ -23,6 +23,7 @@ import type {
   PaymentProofReview,
   PaymentProofSubmission,
 } from "@/lib/validation/payment-proofs";
+import { userIdSchema } from "@/lib/validation/users";
 
 export class PaymentProofConflictError extends Error {
   constructor(message = "A payment proof is already awaiting review or approved") {
@@ -337,6 +338,41 @@ export async function getSuperAdminPaymentProofQueue(
     }),
   ]);
   return { rows, total, pending, approved, rejected };
+}
+
+export async function getSuperAdminPaymentProofDetail(proofId: string) {
+  await requireSuperAdminPageUser("/super-admin/payments/payment-proofs");
+  const parsedId = userIdSchema.safeParse(proofId);
+  if (!parsedId.success) return null;
+
+  return prisma.orderPaymentProof.findUnique({
+    where: { id: parsedId.data },
+    select: {
+      id: true,
+      amount: true,
+      currency: true,
+      method: true,
+      transactionReference: true,
+      documentName: true,
+      documentMimeType: true,
+      status: true,
+      reviewReason: true,
+      createdAt: true,
+      reviewedAt: true,
+      customer: { select: { name: true, email: true } },
+      reviewedBy: { select: { name: true, email: true } },
+      order: {
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          subtotal: true,
+          deliveryFee: true,
+          currency: true,
+        },
+      },
+    },
+  });
 }
 
 export async function reviewOrderPaymentProof(

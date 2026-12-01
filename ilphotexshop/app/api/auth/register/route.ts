@@ -8,6 +8,8 @@ import {
   getClientIp,
 } from "@/lib/rate-limit";
 import { registerSchema } from "@/lib/validation/auth";
+import { getMarketplaceSystemSettings } from "@/lib/data-access/super-admin-settings";
+import { getSecuritySystemSettings } from "@/lib/data-access/super-admin-settings";
 
 const registrationResponse = {
   message: "If you already have an account, please sign in. Otherwise, registration is complete.",
@@ -20,6 +22,13 @@ export async function POST(request: Request) {
   );
 
   try {
+    const marketplace = await getMarketplaceSystemSettings();
+    if (!marketplace.customerRegistrationEnabled) {
+      return Response.json(
+        { error: "Customer registration is currently disabled" },
+        { status: 403 },
+      );
+    }
     const rateLimit = await checkRegistrationRateLimit(ipAddress);
     if (!rateLimit.allowed) {
       return rateLimitResponse(rateLimit, "registration");
@@ -27,6 +36,17 @@ export async function POST(request: Request) {
 
     const parsedBody = await parseJsonRequest(request, registerSchema, 4096);
     if (!parsedBody.success) return parsedBody.response;
+
+    const security = await getSecuritySystemSettings();
+    if (
+      Buffer.byteLength(parsedBody.data.password, "utf8") <
+      security.passwordMinLength
+    ) {
+      return Response.json(
+        { error: `Password must be at least ${security.passwordMinLength} characters` },
+        { status: 400 },
+      );
+    }
 
     const passwordHash = await bcrypt.hash(parsedBody.data.password, 12);
     try {

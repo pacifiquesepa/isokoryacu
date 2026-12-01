@@ -3,23 +3,94 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdminPageUser } from "@/lib/authorization";
+import {
+  createAuditChanges,
+  findMerchantWorkspaceId,
+  recordMerchantActivityAudit,
+} from "@/lib/data-access/merchant-activity-audit";
+import { markSecuritySessionTokensRevoked } from "@/lib/data-access/security-auth";
 
 export const SECURITY_PAGE_SIZE = 20;
 
 export async function revokeSecuritySession(sessionId: string) {
-  await requireSuperAdminPageUser("/super-admin/security/active-sessions");
-  const result = await prisma.securitySession.updateMany({
-    where: { id: sessionId, isRevoked: false },
-    data: { isRevoked: true, revokedAt: new Date() },
+  const admin = await requireSuperAdminPageUser("/super-admin/security/active-sessions");
+  const result = await prisma.$transaction(async (transaction) => {
+    const session = await transaction.securitySession.findUnique({
+      where: { id: sessionId },
+      select: {
+        id: true,
+        userId: true,
+        deviceName: true,
+        sessionToken: true,
+      },
+    });
+    if (!session) return { revoked: false, sessionTokens: [] as string[] };
+    const result = await transaction.securitySession.updateMany({
+      where: { id: sessionId, isRevoked: false },
+      data: { isRevoked: true, revokedAt: new Date() },
+    });
+    if (result.count === 1) {
+      await recordMerchantActivityAudit(transaction, {
+        merchantId: await findMerchantWorkspaceId(transaction, session.userId),
+        actorId: admin.id,
+        entityType: "session",
+        entityId: session.id,
+        entityLabel: session.deviceName ?? "Account session",
+        action: "session_revoked_by_admin",
+        details: {
+          changedFields: ["isRevoked"],
+          changes: createAuditChanges(
+            { isRevoked: false },
+            { isRevoked: true },
+            ["isRevoked"],
+          ),
+        },
+      });
+    }
+    return {
+      revoked: result.count === 1,
+      sessionTokens: result.count === 1 ? [session.sessionToken] : [],
+    };
   });
-  return result.count === 1;
+  await markSecuritySessionTokensRevoked(result.sessionTokens);
+  return result.revoked;
 }
 
 export async function revokeUserSecuritySessions(userId: string) {
-  await prisma.securitySession.updateMany({
-    where: { userId, isRevoked: false },
-    data: { isRevoked: true, revokedAt: new Date() },
+  const result = await prisma.$transaction(async (transaction) => {
+    const sessions = await transaction.securitySession.findMany({
+      where: { userId, isRevoked: false },
+      select: { sessionToken: true },
+    });
+    const result = await transaction.securitySession.updateMany({
+      where: { userId, isRevoked: false },
+      data: { isRevoked: true, revokedAt: new Date() },
+    });
+    if (result.count > 0) {
+      await recordMerchantActivityAudit(transaction, {
+        merchantId: await findMerchantWorkspaceId(transaction, userId),
+        actorId: userId,
+        entityType: "session",
+        entityId: userId,
+        entityLabel: "All account sessions",
+        action: "sessions_revoked",
+        details: {
+          changedFields: ["activeSessions"],
+          changes: createAuditChanges(
+            { activeSessions: result.count },
+            { activeSessions: 0 },
+            ["activeSessions"],
+          ),
+        },
+      });
+    }
+    return {
+      count: result.count,
+      sessionTokens: sessions.map(({ sessionToken }) => sessionToken),
+    };
   });
+  await markSecuritySessionTokensRevoked(result.sessionTokens);
+  return result.count;
 }
 
 export async function getAccountSecuritySessions(userId: string) {
@@ -57,16 +128,46 @@ export async function getAccountSecuritySession(userId: string, sessionId: strin
 }
 
 export async function revokeAccountSecuritySession(userId: string, sessionId: string) {
-  const result = await prisma.securitySession.updateMany({
-    where: {
-      id: sessionId,
-      userId,
-      isRevoked: false,
-      expiresAt: { gt: new Date() },
-    },
-    data: { isRevoked: true, revokedAt: new Date() },
+  const result = await prisma.$transaction(async (transaction) => {
+    const session = await transaction.securitySession.findFirst({
+      where: { id: sessionId, userId },
+      select: { id: true, deviceName: true, sessionToken: true },
+    });
+    if (!session) return { revoked: false, sessionTokens: [] as string[] };
+    const result = await transaction.securitySession.updateMany({
+      where: {
+        id: sessionId,
+        userId,
+        isRevoked: false,
+        expiresAt: { gt: new Date() },
+      },
+      data: { isRevoked: true, revokedAt: new Date() },
+    });
+    if (result.count === 1) {
+      await recordMerchantActivityAudit(transaction, {
+        merchantId: await findMerchantWorkspaceId(transaction, userId),
+        actorId: userId,
+        entityType: "session",
+        entityId: session.id,
+        entityLabel: session.deviceName ?? "Account session",
+        action: "session_revoked",
+        details: {
+          changedFields: ["isRevoked"],
+          changes: createAuditChanges(
+            { isRevoked: false },
+            { isRevoked: true },
+            ["isRevoked"],
+          ),
+        },
+      });
+    }
+    return {
+      revoked: result.count === 1,
+      sessionTokens: result.count === 1 ? [session.sessionToken] : [],
+    };
   });
-  return result.count === 1;
+  await markSecuritySessionTokensRevoked(result.sessionTokens);
+  return result.revoked;
 }
 
 export async function getSecurityLoginHistory(search: string, page: number) {
@@ -95,6 +196,23 @@ export async function getSecurityLoginHistory(search: string, page: number) {
   return { rows, total, success, failed, blocked, page: safePage, pageSize: SECURITY_PAGE_SIZE };
 }
 
+export async function getSecurityLoginEventDetail(id: string) {
+  await requireSuperAdminPageUser("/super-admin/security/login-history");
+  return prisma.loginEvent.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      email: true,
+      outcome: true,
+      reason: true,
+      ipAddress: true,
+      deviceName: true,
+      createdAt: true,
+      user: { select: { name: true, role: true } },
+    },
+  });
+}
+
 export async function getSecuritySessions(search: string, page: number) {
   await requireSuperAdminPageUser("/super-admin/security/active-sessions");
   const safePage = Math.max(1, Math.min(page, 500));
@@ -117,6 +235,24 @@ export async function getSecuritySessions(search: string, page: number) {
     prisma.securitySession.count({ where: { isRevoked: false, expiresAt: { gte: new Date() } } }),
   ]);
   return { rows, total, active, page: safePage, pageSize: SECURITY_PAGE_SIZE };
+}
+
+export async function getSecuritySessionDetail(sessionId: string) {
+  await requireSuperAdminPageUser("/super-admin/security/active-sessions");
+  return prisma.securitySession.findUnique({
+    where: { id: sessionId },
+    select: {
+      id: true,
+      ipAddress: true,
+      deviceName: true,
+      isRevoked: true,
+      expiresAt: true,
+      lastSeenAt: true,
+      createdAt: true,
+      revokedAt: true,
+      user: { select: { name: true, email: true, role: true } },
+    },
+  });
 }
 
 export async function getSecurityTwoFactorUsers(search: string, page: number) {
@@ -253,6 +389,24 @@ export async function getSecurityAlerts(search: string, page: number) {
   return { rows, total, open, page: safePage, pageSize: SECURITY_PAGE_SIZE };
 }
 
+export async function getSecurityAlertDetail(id: string) {
+  await requireSuperAdminPageUser("/super-admin/security/security-alerts");
+  return prisma.securityAlert.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      title: true,
+      description: true,
+      ipAddress: true,
+      status: true,
+      createdAt: true,
+      updatedAt: true,
+      resolvedAt: true,
+      user: { select: { name: true } },
+    },
+  });
+}
+
 export async function updateSecurityAlert(actorId: string, id: string, status: "open" | "investigating" | "resolved" | "dismissed") {
   await requireSuperAdminPageUser("/super-admin/security/security-alerts");
   const result = await prisma.securityAlert.updateMany({
@@ -287,15 +441,80 @@ export async function getSecurityDevices(search: string, page: number) {
   return { rows, total, trusted, blocked, page: safePage, pageSize: SECURITY_PAGE_SIZE };
 }
 
-export async function updateSecurityDevice(id: string, action: "trust" | "untrust" | "block" | "unblock") {
+export async function getSecurityDeviceDetail(deviceId: string) {
   await requireSuperAdminPageUser("/super-admin/security/device-management");
-  const data =
-    action === "trust" ? { trusted: true } :
-    action === "untrust" ? { trusted: false } :
-    action === "block" ? { blocked: true, trusted: false } :
-    { blocked: false };
-  const result = await prisma.securityDevice.updateMany({ where: { id }, data });
-  return result.count === 1;
+  return prisma.securityDevice.findUnique({
+    where: { id: deviceId },
+    select: {
+      id: true,
+      deviceName: true,
+      lastIpAddress: true,
+      trusted: true,
+      blocked: true,
+      lastSeenAt: true,
+      createdAt: true,
+      updatedAt: true,
+      user: { select: { name: true, email: true, role: true } },
+    },
+  });
+}
+
+export async function updateSecurityDevice(id: string, action: "trust" | "untrust" | "block" | "unblock") {
+  const admin = await requireSuperAdminPageUser("/super-admin/security/device-management");
+  return prisma.$transaction(async (transaction) => {
+    const device = await transaction.securityDevice.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        userId: true,
+        deviceName: true,
+        trusted: true,
+        blocked: true,
+      },
+    });
+    if (!device) return false;
+    const nextTrusted =
+      action === "trust" ? true :
+      action === "untrust" || action === "block" ? false :
+      device.trusted;
+    const nextBlocked =
+      action === "block" ? true :
+      action === "unblock" ? false :
+      device.blocked;
+    const data = { trusted: nextTrusted, blocked: nextBlocked };
+    const result = await transaction.securityDevice.updateMany({ where: { id }, data });
+    if (result.count === 1) {
+      const changedFields = [
+        ...(device.trusted !== nextTrusted ? ["trusted"] : []),
+        ...(device.blocked !== nextBlocked ? ["blocked"] : []),
+      ];
+      if (changedFields.length) {
+        const actionNames = {
+          trust: "device_trusted",
+          untrust: "device_untrusted",
+          block: "device_blocked",
+          unblock: "device_unblocked",
+        } as const;
+        await recordMerchantActivityAudit(transaction, {
+          merchantId: await findMerchantWorkspaceId(transaction, device.userId),
+          actorId: admin.id,
+          entityType: "device",
+          entityId: device.id,
+          entityLabel: device.deviceName,
+          action: actionNames[action],
+          details: {
+            changedFields,
+            changes: createAuditChanges(
+              { trusted: device.trusted, blocked: device.blocked },
+              { trusted: nextTrusted, blocked: nextBlocked },
+              changedFields,
+            ),
+          },
+        });
+      }
+    }
+    return result.count === 1;
+  });
 }
 
 export async function getSecurityPolicies() {

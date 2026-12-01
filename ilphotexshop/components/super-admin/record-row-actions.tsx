@@ -33,6 +33,8 @@ export default function SuperAdminRecordRowActions({
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [selectedRole, setSelectedRole] = useState(status);
   const [confirmRoleChange, setConfirmRoleChange] = useState(false);
+  const [roleChangePassword, setRoleChangePassword] = useState("");
+  const [roleChangeTotp, setRoleChangeTotp] = useState("");
   const [merchantAction, setMerchantAction] = useState<
     "suspend" | "reactivate" | null
   >(null);
@@ -114,7 +116,11 @@ export default function SuperAdminRecordRowActions({
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ role: selectedRole }),
+          body: JSON.stringify({
+            role: selectedRole,
+            password: roleChangePassword,
+            totpCode: roleChangeTotp || undefined,
+          }),
         },
       );
       if (!response.ok) {
@@ -239,9 +245,35 @@ export default function SuperAdminRecordRowActions({
           </select>
           {confirmRoleChange ? (
             <span className="super-admin-confirm-actions">
+              <label>
+                Password
+                <input
+                  aria-label={`Password to confirm role change for ${id}`}
+                  autoComplete="current-password"
+                  minLength={1}
+                  onChange={(event) => setRoleChangePassword(event.target.value)}
+                  type="password"
+                  value={roleChangePassword}
+                />
+              </label>
+              <label>
+                Authenticator code
+                <input
+                  aria-label={`Authenticator code to confirm role change for ${id}`}
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  maxLength={6}
+                  onChange={(event) =>
+                    setRoleChangeTotp(event.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                  pattern="[0-9]{6}"
+                  placeholder="Optional if 2FA is not enabled"
+                  value={roleChangeTotp}
+                />
+              </label>
               <button
                 className="super-admin-row-action"
-                disabled={busy}
+                disabled={busy || roleChangePassword.length === 0}
                 onClick={updateUserRole}
                 type="button"
               >

@@ -164,33 +164,31 @@ linkia.linkia.pe
 
 MY SHOP
 Sub-sidebar
- Shop Overview
-
  Shop Profile
 
- Shop Logo & Banner
+ Branding
 
- Shop Description
-
- Shop Location
+ Location
 
  Business Hours
 
  Public Shop Preview
-
- Verification Status
 
 
 Aha Merchant azajya acunga uko shop ye igaragara muri ILPHOTX SHOP.
 
 Shop Profile izaba ifite:
 - Shop Name.
-- Shop Logo.
-- Shop Banner.
 - Business Category.
 - Business Description.
 - Shop Phone Number.
 - Shop Email.
+
+Branding izaba ifite:
+- Shop Logo.
+- Shop Banner.
+
+Location izaba ifite:
 - Country.
 - Province.
 - District.
@@ -198,10 +196,13 @@ Shop Profile izaba ifite:
 - Cell.
 - Village.
 - Map Coordinates.
-- Business Hours.
-Azajya abona buto ya View My Public Shop, akareba uko abakiriya babona shop ye muri Our Market.
 
-Ibyo ahinduye kuri Shop Profile bishobora gusaba re-verification niba bihinduye amakuru y'ingenzi y'ubucuruzi.
+Business Hours izaba ifite:
+- Business Hours.
+
+Public Shop Preview izafungura shop uko abakiriya bayibona muri Our Market. Verification Status igaragara muri Shop Profile.
+
+Ibyo ahinduye kuri Shop Profile cyangwa Location bishobora gusaba re-verification niba bihinduye amakuru y'ingenzi y'ubucuruzi.
 2.3 Products Management
 One of the most important modules
 MAIN SIDEBAR: Products
@@ -345,20 +346,21 @@ Sub-sidebar
 
  Order Disputes
 
+New Orders zigaragaza orders zitaratangira fulfillment; Pending Confirmation zerekana orders zitarafitira merchant confirmation, harimo n'izindi shops zaba zaratangiye gukora izazo. Payment Verified yerekana receipt yemejwe na admin cyangwa cash yamaze kwakirwa; Completed igaragara umukiriya amaze kwemeza ko yakiriye order.
 
 Iyo Merchant akoze order azajya abona:
 - Order Number.
-- Customer Name.
-- Customer Phone.
 - Product Name.
 - Product Image.
 - Quantity.
 - Unit Price.
 - Total Amount.
 - Payment Status.
-- Delivery Address.
 - Order Date.
 - Order Timeline.
+
+Customer Name, Phone na Delivery Address bigaragarira gusa abakozi bafite permission ya `orders.manage`, kandi bigaragara ku order irimo ibicuruzwa bya shop yabo gusa. Iyo order irimo shops nyinshi, buri Merchant acunga fulfillment y'ibicuruzwa bye gusa.
+Order nshya imenyeshwa buri shop ifite item muri yo, keretse shop yazimije in-app notifications. Payment status igaragara kuri order ariko merchant ntayihindura; admin ni we wemeza payment. Order Timeline ibika status, uwakoze impinduka n'igihe byabereye.
 Order workflow
 1. Customer agura product.
 2. Merchant abona notification ya New Order.
@@ -366,8 +368,10 @@ Order workflow
 4. Merchant yemera gutunganya order.
 5. Ashyira order muri Processing.
 6. Iyo yiteguye, agashyira Ready for Delivery.
-7. Delivery ikimara gukorwa, agashyira Shipped cyangwa Delivered bitewe n'uburyo bwo gutanga.
-8. Customer amaze kwemeza ko yakiriye product, order igahinduka Completed.
+7. Iyo ayishyize kuri Shipped, yongeraho carrier na tracking number; nyuma akemeza Delivered.
+8. Order yose igera kuri Delivered ari uko fulfillment za shops zose zayirimo zigeze kuri Delivered.
+9. Customer amaze kwemeza ko yakiriye ibicuruzwa, order igahinduka Completed.
+Merchant ashobora guhagarika items ze gusa igihe order yose itaratangira fulfillment kandi nta payment receipt itegereje review cyangwa yemejwe. Iyo ari order y'amashops menshi, izindi shops zikomeza gucunga items zazo; subtotal igabanywa n'agaciro k'items zahagaritswe. Iyo fulfillment yaratangiye cyangwa payment receipt itegereje/yemejwe, cancellation isaba support/admin.
 Merchant ntazajya yemeza payment ubwe igihe ILPHOTX SHOP ari yo iyigenzura. Azajya abona status yemejwe na payment service.
 2.5 Inventory Management
 MAIN SIDEBAR: Inventory Management
@@ -475,7 +479,7 @@ Merchant azajya abasha kureba konti yanditseho kugira ngo amafaranga azajya yish
 - Account Number.
 - Branch.
 - Mobile Money Number.
-Guhindura payout account bizajya bisaba verification, 2FA n'amateka y'uwahinduye amakuru. Niba settlement itegereje, system ishobora gusaba ko ihinduka ribanza kwemezwa.
+Guhindura payout account bikorwa na nyir'iduka gusa, bigasaba ijambo ry'ibanga n'ikode ya authenticator TOTP. Super Admin ni we wemeza ihinduka mbere y'uko konti nshya ikoreshwa; payout requests nshya zihagarara mu gihe icyifuzo kitarasuzumwa. Settlement yari yasabwe mbere ikomeza gukoresha konti yari yanditseho igihe yasabwaga. Amateka agaragaza uwatanze icyifuzo, uwacyemeje cyangwa uwacyanze, n'igihe byabereye.
 
 2.7 Product Analytics
 MAIN SIDEBAR: Product Analytics
@@ -718,16 +722,17 @@ Sub-sidebar
 
  Active Sessions
 
+ Recognized Devices
+
 
 Merchant azajya abona ibikorwa by'abakozi be bose, harimo:
 - Uwinjiye muri system.
 - Igihe yinjiye.
 - IP Address.
-- Device.
+- Device, browser details, login outcome, session status n'igihe iheruka gukora.
 - Icyo yakoze.
 - Module yakoreyemo.
-- Old Value.
-- New Value.
+- Old Value na New Value ku mpinduka z'ibicuruzwa, shop na settings.
 - Success cyangwa Failed.
 Urugero:
 Staff	Action	Time
@@ -737,6 +742,13 @@ Alice	Processed order	11:00
 David	Changed product price	11:30
 
 Audit Logs zizajya zisomwa gusa, ntizibe editable na Merchant cyangwa Staff.
+Product creation/editing/deletion, archive/restore, pricing, publication, shop profile,
+notification preferences, password na two-factor changes, device trust/block decisions,
+na session revocations bibikwa muri persistent audit history. Amateka ya login, sessions,
+devices na product/settings activities afite pagination; Staff activity ibikwa hamwe
+n'uwakoze n'ibice byahinduwe. Ntitubika password, OTP, 2FA secret cyangwa dosiye z'ibanga
+muri audit details.
+
 2.13 My Profile
 MAIN SIDEBAR: My Profile
 
@@ -942,6 +954,8 @@ BullMQ Jobs	Scheduled publishing
 Rate Limiting	Kurinda API abuse
 Real-time Events	Notifications na chat
 
+Mu implementation iriho, Redis ikoreshwa kuri rate limiting no kugenzura ubuzima bwayo; iyo itabonetse cyangwa idakora, requests zirakingirwa na HTTP 503 aho kwemererwa nta burinzi. Notifications zibikwa muri PostgreSQL kandi `npm run notification:worker` izitunganya; message updates na typing bikoreshwa kuri PostgreSQL hamwe na polling igabanya requests igihe tab itagaragara cyangwa network itariho. Iyo `NEXTAUTH_URL` na `CRON_SECRET` byashyizweho, worker inasuzuma scheduled product publishing buri munota. PostgreSQL ni yo ibika amakuru ahoraho; Redis ntikoreshwa nk'ububiko bwonyine.
+
 Ntabwo tuzabika permanent sales, payments cyangwa audit logs muri Redis gusa.
 6. Uko Merchant Dashboard izajya ikora mu mikorere ya buri munsi
 Merchant Daily Workflow
@@ -981,9 +995,9 @@ src/
 │       │
 │       ├── shop/
 │       │   ├── page.tsx
-│       │   ├── profile/
 │       │   ├── branding/
-│       │   └── location/
+│       │   ├── location/
+│       │   └── hours/
 │       │
 │       ├── products/
 │       │   ├── page.tsx
@@ -1067,6 +1081,8 @@ Security: Audit Logs, 2FA, secure invitations na payment protection.
 Inama yanjye: Merchant Dashboard tuyubake ku buryo umucuruzi abasha gucunga ubucuruzi bwe bwose atavuye muri ILPHOTX SHOP: gushyiraho products, kwakira orders, gucunga staff, gukurikirana amafaranga no kuvugana n'abakiriya.
 
 Intambwe ikurikira nziza ni ugukora Merchant Dashboard UI Foundation muri Next.js: Sidebar, Sub-sidebar, Header, Dashboard Cards na Charts, hanyuma tugatangira guhuza buri module na Prisma na PostgreSQL.
+
+Ku mbonerahamwe za Finance, Payouts, Inventory na Staff, PDF, Share na QR bikubiyemo amakuru ari muri view iriho. QR n'ama-link biguma inyuma y'uburenganzira busanzwe bwo kwinjira muri iyo page.
 
 (urasabwa kujya ushyiramo amacard ahoakenewe kandi amezeneza  akagaragara neza   hejuru ,kandi nahakenewe chart ugakoresha ayuruziga ahobiringobwa ndetse nahagaze  kugirango ajye agaragaza ibintuneza ,ugakora design yaburi page ikaba imezeneza , kandi ugakora system idafite akajagariki ,isaneza ,kandi ntushyiremo ibisobanturo bidakenewe  ukoreshe ibifite umumaro gusa ,kandi system ibe ifite security ,ikindi ibe iri responsive
 

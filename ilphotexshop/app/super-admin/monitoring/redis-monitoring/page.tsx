@@ -32,7 +32,7 @@ export default async function RedisMonitoringPage() {
             Workspace / System Monitoring / Redis Monitoring
           </div>
           <h1>Redis Monitoring</h1>
-          <p>Current Upstash Redis connectivity used by application rate limits.</p>
+          <p>Upstash Redis status for rate limits, session indexing, and dashboard caching.</p>
         </div>
         <Zap aria-hidden="true" size={25} />
       </div>
@@ -50,6 +50,18 @@ export default async function RedisMonitoringPage() {
           <span><Clock3 aria-hidden="true" size={16} /> Last checked (UTC)</span>
           <strong>{dateFormat.format(redis.checkedAt)}</strong>
         </article>
+        <article className="super-admin-summary-card is-pending">
+          <span><Activity aria-hidden="true" size={16} /> Email outbox pending</span>
+          <strong>{redis.notificationOutbox.pending.toLocaleString("en-RW")}</strong>
+        </article>
+        <article className="super-admin-summary-card">
+          <span><Clock3 aria-hidden="true" size={16} /> Email outbox processing</span>
+          <strong>{redis.notificationOutbox.processing.toLocaleString("en-RW")}</strong>
+        </article>
+        <article className={`super-admin-summary-card${redis.scheduledProductsWorker.status === "running" ? " is-approved" : redis.scheduledProductsWorker.status === "not-configured" || redis.scheduledProductsWorker.status === "unavailable" ? "" : " is-rejected"}`}>
+          <span><Clock3 aria-hidden="true" size={16} /> Scheduled-products worker</span>
+          <strong>{redis.scheduledProductsWorker.status}</strong>
+        </article>
       </section>
 
       <section className="super-admin-panel super-admin-health-panel">
@@ -65,8 +77,27 @@ export default async function RedisMonitoringPage() {
             <dd>{statusLabel}</dd>
           </div>
           <div>
-            <dt>Rate-limit service</dt>
-            <dd>{connected ? "Redis ping succeeded" : notConfigured ? "Configuration required" : "Health check failed"}</dd>
+            <dt>Redis-backed features</dt>
+            <dd>Rate limits, short-lived dashboard metrics, and security-session index</dd>
+          </div>
+          <div>
+            <dt>Email delivery</dt>
+            <dd>Event-driven Vercel Queue consumer; Redis is not used as the mail queue</dd>
+          </div>
+          <div>
+            <dt>Scheduled-products worker heartbeat (UTC)</dt>
+            <dd>
+              {redis.scheduledProductsWorker.lastHeartbeatAt
+                ? dateFormat.format(redis.scheduledProductsWorker.lastHeartbeatAt)
+                : "No recent heartbeat"}
+            </dd>
+          </div>
+          <div>
+            <dt>Durable email outbox</dt>
+            <dd>
+              {redis.notificationOutbox.pending.toLocaleString("en-RW")} pending,{" "}
+              {redis.notificationOutbox.processing.toLocaleString("en-RW")} processing
+            </dd>
           </div>
           <div>
             <dt>Memory usage</dt>
@@ -89,7 +120,9 @@ export default async function RedisMonitoringPage() {
           </p>
         )}
         <p className="super-admin-data-note" role="note">
-          Memory and historical performance metrics are not exposed here. See{" "}
+          Outbox counts come from PostgreSQL; Vercel Queue delivery depth is not
+          exposed by this page. Memory and historical performance metrics are not
+          collected here. See{" "}
           <Link href="/super-admin/monitoring/system-health">System Health</Link>{" "}
           for the combined application and database checks.
         </p>

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CreditCard } from "lucide-react";
+import { CreditCard, Eye } from "lucide-react";
 import SuperAdminPaymentProofReviewActions from "@/components/super-admin/payment-proof-review-actions";
 import {
   getSuperAdminPaymentProofQueue,
@@ -161,6 +161,13 @@ async function PaymentProofsContent({
                         {proof.reviewReason && <p>{proof.reviewReason}</p>}
                       </td>
                       <td>
+                        <Link
+                          aria-label={`View payment proof for order ${proof.order.id}`}
+                          className="super-admin-view-action"
+                          href={`/super-admin/payments/payment-proofs/${encodeURIComponent(proof.id)}`}
+                        >
+                          <Eye aria-hidden="true" size={15} /> View
+                        </Link>
                         {proof.status === "pending" ? (
                           <SuperAdminPaymentProofReviewActions id={proof.id} />
                         ) : (

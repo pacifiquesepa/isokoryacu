@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 const numberFormat = new Intl.NumberFormat("en-RW");
 
 export default async function MerchantProductPerformancePage() {
-  await requireMerchantWorkspacePermission("canManageProducts");
+  await requireMerchantWorkspacePermission("analytics.view");
   const merchant = await requireMerchantPageUser();
 
   const [products, salesRows, viewsRows] = await prisma.$transaction([

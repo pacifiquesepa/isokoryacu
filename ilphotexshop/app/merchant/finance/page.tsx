@@ -2,151 +2,140 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { ArrowDownToLine, Wallet } from "lucide-react";
-import MerchantFinanceActions from "@/components/merchant/finance-actions";
+import { ArrowUpRight, Wallet } from "lucide-react";
+import {
+  MerchantFinanceMetric,
+  MerchantFinanceNavigation,
+  MerchantFinanceOrderTable,
+} from "@/components/merchant/finance-pages";
 import {
   requireMerchantPageUser,
   requireMerchantWorkspacePermission,
 } from "@/lib/authorization";
-import { getMerchantFinanceData } from "@/lib/data-access/merchant-finance";
+import {
+  getMerchantFinanceEarnings,
+  getMerchantFinanceOrderHistory,
+} from "@/lib/data-access/merchant-finance";
 
 export const metadata: Metadata = {
-  title: "Earnings and payouts | Merchant portal",
+  title: "Earnings Overview | Merchant portal",
 };
 
 const numberFormat = new Intl.NumberFormat("en-RW");
-const dateFormat = new Intl.DateTimeFormat("en-RW", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
 
-export default function MerchantFinancePage() {
+export default async function MerchantFinancePage() {
+  await requireMerchantWorkspacePermission("finance.view");
   return (
     <Suspense fallback={<div className="merchant-loading">Loading your finance overview…</div>}>
-      <MerchantFinanceContent />
+      <MerchantFinanceOverview />
     </Suspense>
   );
 }
 
-async function MerchantFinanceContent() {
-  await requireMerchantWorkspacePermission("canManageFinancialProfile");
+async function MerchantFinanceOverview() {
   await connection();
   const merchant = await requireMerchantPageUser();
-  const finance = await getMerchantFinanceData(merchant);
-  const cards = [
-    { label: "Eligible earnings", amount: finance.balance.earned, tone: "blue" },
-    { label: "Available balance", amount: finance.balance.available, tone: "green" },
-    { label: "Payouts reserved", amount: finance.balance.reserved, tone: "yellow" },
-    { label: "Payouts paid", amount: finance.balance.paid, tone: "purple" },
-  ];
+  const [earnings, transactions] = await Promise.all([
+    getMerchantFinanceEarnings(merchant),
+    getMerchantFinanceOrderHistory(merchant, { limit: 10 }),
+  ]);
+  const links = [
+    { title: "Total earnings", href: "/merchant/finance/total-earnings", value: `${numberFormat.format(earnings.netEarnings)} RWF`, detail: "Net after recorded refunds", tone: "blue" },
+    { title: "Pending earnings", href: "/merchant/finance/pending-earnings", value: `${numberFormat.format(earnings.pendingEarnings)} RWF`, detail: "Paid orders awaiting fulfillment", tone: "yellow" },
+    { title: "Available balance", href: "/merchant/finance/available-balance", value: `${numberFormat.format(earnings.availableBalance)} RWF`, detail: "Eligible for payout", tone: "green" },
+    { title: "Platform commission", href: "/merchant/finance/commission", value: `${numberFormat.format(earnings.platformCommission)} RWF`, detail: "Commission on completed sales", tone: "purple" },
+  ] as const;
 
   return (
     <div className="merchant-page">
       <div className="merchant-page-heading">
         <div>
-          <div className="merchant-breadcrumb">Workspace / Finance</div>
-          <h1>Earnings and payouts</h1>
-          <p>Eligible earnings require a fulfilled order and verified payment.</p>
+          <div className="merchant-breadcrumb">Workspace / Payments &amp; Earnings</div>
+          <h1>Earnings Overview</h1>
+          <p>Review sales, earnings, commissions, pending amounts, and payouts.</p>
         </div>
-        <Link className="merchant-primary-action" href="#payouts">
-          <ArrowDownToLine size={17} /> Request payout
+        <Link className="merchant-primary-action" href="/merchant/finance/statements">
+          Financial statements <ArrowUpRight size={16} />
         </Link>
       </div>
 
-      <section aria-label="Merchant finance summary" className="merchant-metrics">
-        {cards.map((card) => (
-          <article className={`merchant-metric-card is-${card.tone}`} key={card.label}>
-            <span className="merchant-metric-top">{card.label}</span>
-            <strong>{numberFormat.format(card.amount)} RWF</strong>
-            <small>Based on your item subtotal</small>
-          </article>
-        ))}
+      <section className="merchant-panel">
+        <MerchantFinanceNavigation active="overview" />
+      </section>
+
+      <section aria-label="Finance summary" className="merchant-metrics">
+        <MerchantFinanceMetric
+          detail="Completed, payment-verified product sales"
+          label="Total sales"
+          value={earnings.totalSales}
+        />
+        <MerchantFinanceMetric
+          detail="Merchant portion before refund deductions"
+          label="Gross earnings"
+          tone="green"
+          value={earnings.grossEarnings}
+        />
+        <MerchantFinanceMetric
+          detail="Recorded refunded amounts allocated to your items"
+          label="Refund deductions"
+          tone="red"
+          value={earnings.refundDeductions}
+        />
+        <MerchantFinanceMetric
+          detail="After recorded refunds; no tax withholding is recorded"
+          label="Net earnings"
+          tone="purple"
+          value={earnings.netEarnings}
+        />
       </section>
 
       <div className="merchant-info-banner" role="note">
         <Wallet size={17} />
-        Platform commission is added to the customer-facing price. Earnings below use your original listed prices.
-        Orders with a completed refund are excluded from payout eligibility.
+        Payout eligibility still requires a fulfilled order with verified payment. Open refunds temporarily hold the order from payout eligibility.
       </div>
+
+      <section aria-label="Finance sections" className="merchant-metrics">
+        {links.map((link) => (
+          <Link
+            className={`merchant-metric-card merchant-metric-card-link is-${link.tone}`}
+            href={link.href}
+            key={link.href}
+          >
+            <span className="merchant-metric-top">{link.title}</span>
+            <strong>{link.value}</strong>
+            <small>{link.detail}</small>
+          </Link>
+        ))}
+        <Link className="merchant-metric-card merchant-metric-card-link is-blue" href="/merchant/finance/transactions">
+          <span className="merchant-metric-top">Transaction History</span>
+          <strong>View transactions</strong>
+          <small>Order sales and refund activity for this shop.</small>
+        </Link>
+        <Link className="merchant-metric-card merchant-metric-card-link is-blue" href="/merchant/finance/payout-requests">
+          <span className="merchant-metric-top">Payout Requests</span>
+          <strong>Request payout</strong>
+          <small>Submit a payout from your available balance.</small>
+        </Link>
+      </section>
 
       <section className="merchant-panel merchant-dashboard-section">
         <div className="merchant-panel-heading">
           <div>
-            <h2>Payout account</h2>
-            <p>Account details are masked in the merchant workspace.</p>
+            <h2>Recent transaction history</h2>
+            <p>Latest order activity containing your shop&apos;s products.</p>
           </div>
-          {finance.profile && (
-            <span className={`merchant-status ${finance.profile.isVerified ? "is-fulfilled" : "is-pending"}`}>
-              {finance.profile.isVerified ? "Verified" : "Not verified"}
-            </span>
-          )}
+          <Link className="merchant-panel-link" href="/merchant/finance/transactions">
+            View all <ArrowUpRight size={14} />
+          </Link>
         </div>
-        {finance.profile ? (
-          <div className="merchant-finance-account-list">
-            <div>
-              <span>Account holder</span>
-              <strong>{finance.profile.accountName}</strong>
-            </div>
-            <div>
-              <span>Currency</span>
-              <strong>{finance.profile.currency}</strong>
-            </div>
-            {finance.profile.destinations.map((destination) => (
-              <div key={destination.type}>
-                <span>{destination.type === "bank" ? "Bank" : "Mobile money"}</span>
-                <strong>{destination.provider} · {destination.maskedNumber}</strong>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="merchant-empty-state">No payout account is on file. Submit an account change request for admin verification.</p>
-        )}
-      </section>
-
-      <div id="payouts">
-        <MerchantFinanceActions
-          availableBalance={finance.balance.available}
-          destinations={finance.profile?.destinations ?? []}
-          hasPendingChange={Boolean(finance.pendingChange)}
-          isVerified={Boolean(finance.profile?.isVerified)}
+        <MerchantFinanceOrderTable
+          orders={transactions.orders}
+          title="Recent transaction history"
         />
-      </div>
-
-      <section className="merchant-panel merchant-dashboard-section" id="payout-history">
-        <div className="merchant-panel-heading">
-          <div>
-            <h2>Payout history</h2>
-            <p>Requests are processed manually by an administrator.</p>
-          </div>
-        </div>
-        {finance.payouts.length ? (
-          <div className="merchant-table-wrap is-polished-table is-finance-table">
-            <table className="merchant-table">
-              <thead>
-                <tr>
-                  <th scope="col">Requested</th>
-                  <th scope="col">Amount</th>
-                  <th scope="col">Destination</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Reference / note</th>
-                </tr>
-              </thead>
-              <tbody>
-                {finance.payouts.map((payout) => (
-                  <tr key={payout.id}>
-                    <td>{dateFormat.format(payout.requestedAt)}</td>
-                    <td>{numberFormat.format(payout.amount)} {payout.currency}</td>
-                    <td>{payout.destinationProvider} · {payout.destinationNumber}</td>
-                    <td><span className={`merchant-status is-${payout.status}`}>{payout.status}</span></td>
-                    <td>{payout.transactionReference ?? payout.reviewNote ?? "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="merchant-empty-state"><strong>No payout requests</strong><span>Your payout history will appear here.</span></div>
+        {transactions.total > 0 && (
+          <p className="merchant-list-note">
+            Showing the latest 10 of {numberFormat.format(transactions.total)} orders.
+          </p>
         )}
       </section>
     </div>

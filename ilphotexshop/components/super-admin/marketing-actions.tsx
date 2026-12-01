@@ -220,21 +220,51 @@ export function MarketingStatusToggle({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const nextStatus = status === "active" ? "paused" : "active";
   async function toggle() {
     setBusy(true);
+    setError("");
     const endpoint =
       kind === "coupon"
         ? "/api/super-admin/marketing/coupons"
         : kind === "campaign"
           ? "/api/super-admin/marketing/campaigns"
           : "/api/super-admin/marketing/banners";
-    await fetch(endpoint, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status: nextStatus }),
-    }).finally(() => setBusy(false));
-    router.refresh();
+    try {
+      const response = await fetch(endpoint, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, status: nextStatus }),
+      });
+      const payload = (await response.json().catch(() => null)) as
+        | { error?: string }
+        | null;
+      if (!response.ok) {
+        throw new Error(payload?.error || "Marketing status could not be changed.");
+      }
+      router.refresh();
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Marketing status could not be changed.",
+      );
+    } finally {
+      setBusy(false);
+    }
   }
-  return <button className="super-admin-row-action" disabled={busy} onClick={toggle} type="button">{busy ? "Saving…" : status === "active" ? "Pause" : "Activate"}</button>;
+  return (
+    <span>
+      <button
+        className="super-admin-row-action"
+        disabled={busy}
+        onClick={toggle}
+        type="button"
+      >
+        {busy ? "Saving…" : status === "active" ? "Pause" : "Activate"}
+      </button>
+      {error && <small className="super-admin-row-action-error">{error}</small>}
+    </span>
+  );
 }

@@ -20,3 +20,26 @@ export async function getSuperAdminOrderNotifications() {
     },
   });
 }
+
+export async function getSuperAdminOrderNotificationDetail(id: string) {
+  await requireSuperAdminPageUser("/super-admin/communication/notifications");
+  return prisma.orderNotification.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      orderId: true,
+      channel: true,
+      status: true,
+      eventType: true,
+      title: true,
+      body: true,
+      recipient: true,
+      error: true,
+      readAt: true,
+      sentAt: true,
+      processingAt: true,
+      createdAt: true,
+      customer: { select: { name: true, email: true } },
+    },
+  });
+}

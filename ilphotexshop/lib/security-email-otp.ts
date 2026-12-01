@@ -1,5 +1,6 @@
 import { createHash, randomInt } from "node:crypto";
 import { SMTPClient } from "emailjs";
+import { prisma } from "@/lib/prisma";
 
 export function createEmailOtp() {
   const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
@@ -11,12 +12,34 @@ export function hashEmailOtp(code: string) {
 }
 
 export async function sendEmailOtp(recipient: string, code: string) {
-  const host = process.env.SMTP_HOST;
-  const port = Number(process.env.SMTP_PORT);
-  const secure = process.env.SMTP_SECURE?.toLowerCase() === "true";
-  const user = process.env.SMTP_USER;
+  let settings = null;
+  try {
+    settings = await prisma.systemSettings.findUnique({
+      where: { id: "default" },
+      select: {
+        emailEnabled: true,
+        smtpHost: true,
+        smtpPort: true,
+        smtpSecure: true,
+        smtpUser: true,
+        smtpFromName: true,
+        smtpFromEmail: true,
+      },
+    });
+  } catch {
+    settings = null;
+  }
+  if (settings && !settings.emailEnabled) {
+    throw new Error("Email delivery is disabled");
+  }
+  const host = settings?.smtpHost || process.env.SMTP_HOST;
+  const port = settings?.smtpPort ?? Number(process.env.SMTP_PORT);
+  const secure = settings?.smtpSecure ?? process.env.SMTP_SECURE?.toLowerCase() === "true";
+  const user = settings?.smtpUser || process.env.SMTP_USER;
   const password = process.env.SMTP_PASSWORD;
-  const from = process.env.SMTP_FROM;
+  const from = settings?.smtpFromEmail
+    ? `"${settings.smtpFromName}" <${settings.smtpFromEmail}>`
+    : process.env.SMTP_FROM;
   if (
     !host ||
     !Number.isInteger(port) ||

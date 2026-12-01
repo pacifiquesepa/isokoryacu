@@ -30,6 +30,7 @@ import CartDrawer, { type CartItem } from "@/components/marketplace/cart-drawer"
 import SupportWidget from "@/components/marketplace/support-widget";
 import LanguageSelector from "@/components/marketplace/language-selector";
 import ProductCard from "@/components/marketplace/product-card";
+import RequestProductQuote from "@/components/marketplace/request-product-quote";
 import type { Product } from "@/data/products";
 import {
   formatMoney,
@@ -38,6 +39,7 @@ import {
   type CategoryFilter,
   type Language,
 } from "@/lib/marketplace-i18n";
+import { recordCartEvent } from "@/lib/marketplace-cart-analytics";
 import {
   getMarketplaceLanguageSnapshot,
   getServerMarketplaceLanguageSnapshot,
@@ -185,7 +187,10 @@ export default function Marketplace({
             }
 
             const product = availableProducts.get(entry.productId);
-            if (!product) {
+            if (
+              !product ||
+              (product.minimumPrice != null && product.maximumPrice != null)
+            ) {
               adjusted = true;
               continue;
             }
@@ -314,11 +319,14 @@ export default function Marketplace({
   }
 
   function addToCart(product: Product) {
+    if (product.minimumPrice != null && product.maximumPrice != null) return;
     const stockLimit = Math.min(product.stockQuantity ?? 100, 100);
     if (stockLimit < 1) return;
+    const existing = cartItems.find((item) => item.product.id === product.id);
+    if (existing && existing.quantity >= stockLimit) return;
     updateCartItems((currentItems) => {
-      const existing = currentItems.find((item) => item.product.id === product.id);
-      if (existing) {
+      const current = currentItems.find((item) => item.product.id === product.id);
+      if (current) {
         return currentItems.map((item) =>
           item.product.id === product.id
             ? {
@@ -330,9 +338,11 @@ export default function Marketplace({
       }
       return [...currentItems, { product, quantity: 1 }];
     });
+    recordCartEvent(product.id, "cart_add");
   }
 
   function buyNow(product: Product) {
+    if (product.minimumPrice != null && product.maximumPrice != null) return;
     addToCart(product);
     const existing = cartItems.find((item) => item.product.id === product.id);
     const quantity = existing
@@ -358,6 +368,10 @@ export default function Marketplace({
   }
 
   function changeQuantity(productId: string, change: number) {
+    const existing = cartItems.find((item) => item.product.id === productId);
+    if (existing && change < 0 && existing.quantity + change <= 0) {
+      recordCartEvent(productId, "cart_remove");
+    }
     updateCartItems((currentItems) =>
       currentItems
         .map((item) =>
@@ -915,15 +929,26 @@ export default function Marketplace({
                 )
               </p>
               <strong className="modal-price">
-                {formatMoney(selectedProduct.price, language)}
+                {selectedProduct.minimumPrice != null &&
+                selectedProduct.maximumPrice != null
+                  ? `${formatMoney(selectedProduct.minimumPrice, language)} – ${formatMoney(selectedProduct.maximumPrice, language)}`
+                  : formatMoney(selectedProduct.price, language)}
               </strong>
-              {selectedProduct.commissionAmount ? (
+              {selectedProduct.minimumPrice == null &&
+              selectedProduct.maximumPrice == null &&
+              selectedProduct.commissionAmount ? (
                 <small className="product-fee-note">
                   Platform fee included · {formatMoney(selectedProduct.commissionAmount, language)}
                 </small>
               ) : null}
               <p className="modal-description">
-                {selectedProduct.description || t("productDescription")}
+                {selectedProduct.description ||
+                  t(
+                    selectedProduct.minimumPrice != null &&
+                      selectedProduct.maximumPrice != null
+                      ? "quoteProductDescription"
+                      : "productDescription",
+                  )}
               </p>
               {(selectedProduct.brand || selectedProduct.sku) && (
                 <dl className="modal-product-meta">
@@ -963,20 +988,30 @@ export default function Marketplace({
                   <p>{selectedProduct.returnPolicy}</p>
                 </section>
               )}
-              <button
-                className="button button-primary modal-add-button"
-                type="button"
-                onClick={() => {
-                  addToCart(selectedProduct);
-                  setSelectedProduct(null);
-                  setIsCartOpen(true);
-                }}
-              >
-                <ShoppingBag size={17} /> {t("addProduct").replace(
-                  "{product}",
-                  translateProduct(selectedProduct, language).name,
-                )}
-              </button>
+              {selectedProduct.minimumPrice != null &&
+              selectedProduct.maximumPrice != null ? (
+                <RequestProductQuote
+                  className="button button-primary modal-add-button"
+                  language={language}
+                  productId={selectedProduct.id}
+                  productName={translateProduct(selectedProduct, language).name}
+                />
+              ) : (
+                <button
+                  className="button button-primary modal-add-button"
+                  type="button"
+                  onClick={() => {
+                    addToCart(selectedProduct);
+                    setSelectedProduct(null);
+                    setIsCartOpen(true);
+                  }}
+                >
+                  <ShoppingBag size={17} /> {t("addProduct").replace(
+                    "{product}",
+                    translateProduct(selectedProduct, language).name,
+                  )}
+                </button>
+              )}
             </div>
           </section>
         </div>

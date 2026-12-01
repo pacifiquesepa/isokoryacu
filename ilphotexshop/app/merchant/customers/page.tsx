@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { Users } from "lucide-react";
 import { getMerchantCustomers } from "@/lib/data-access/merchant-portal";
+import { requireMerchantWorkspacePermission } from "@/lib/authorization";
 
 export const metadata: Metadata = { title: "Customers | Merchant portal" };
 const numberFormat = new Intl.NumberFormat("en-RW");
 const dateFormat = new Intl.DateTimeFormat("en-RW", { dateStyle: "medium", timeZone: "UTC" });
 
 export default async function MerchantCustomersPage() {
+  await requireMerchantWorkspacePermission("customers.view");
   const customers = await getMerchantCustomers();
   return (
     <div className="merchant-page">

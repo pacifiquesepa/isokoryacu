@@ -37,6 +37,7 @@ async function ActiveSessionsContent({
         const active = !row.isRevoked && row.expiresAt > now;
         return {
           id: row.id,
+          viewHref: `/super-admin/security/active-sessions/${encodeURIComponent(row.id)}`,
           cells: [
             `${row.user.name ?? "Unknown"} (${row.user.email})`,
             row.ipAddress,

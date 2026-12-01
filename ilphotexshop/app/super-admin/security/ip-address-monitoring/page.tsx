@@ -28,13 +28,15 @@ async function IpMonitoringContent({
   return (
     <SecurityRecordsPage
       description="IP activity grouped from recorded authentication events."
-      headers={["IP address", "Successful sign-ins", "Failed / blocked", "Last seen"]}
+      headers={["IP address", "Successful sign-ins", "Failed / blocked", "Last seen", "Action"]}
       href="/super-admin/security/ip-address-monitoring"
       page={data.page}
       pageCount={Math.max(1, Math.ceil(data.total / data.pageSize))}
       query={query}
       rows={data.rows.map((row) => ({
         id: row.ipAddress,
+        viewHref: `/super-admin/security/login-history?q=${encodeURIComponent(row.ipAddress)}`,
+        viewLabel: "View events",
         cells: [
           row.ipAddress,
           numberFormat.format(row.successCount),

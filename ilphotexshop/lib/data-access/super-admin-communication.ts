@@ -10,6 +10,7 @@ import {
 } from "@prisma/client";
 import { requireSuperAdminPageUser } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
+import { userIdSchema } from "@/lib/validation/users";
 
 export async function getCommunicationConversations(
   type?: ConversationType,
@@ -103,7 +104,7 @@ export async function getSupportTicketDetails(ticketId: string) {
   ];
   const users = await prisma.user.findMany({
     where: { id: { in: ids } },
-    select: { id: true, name: true, email: true },
+    select: { id: true, name: true, email: true, phone: true },
   });
   const userMap = new Map(users.map((user) => [user.id, user]));
   return {
@@ -205,6 +206,7 @@ export async function addConversationMessage(
   conversationId: string,
   senderId: string,
   body: string,
+  attachment?: { data: Uint8Array; name: string; type: string },
 ) {
   const conversation = await prisma.communicationConversation.findUnique({
     where: { id: conversationId },
@@ -214,8 +216,18 @@ export async function addConversationMessage(
   }
   const now = new Date();
   return prisma.$transaction(async (transaction) => {
+    await transaction.conversationTyping.deleteMany({
+      where: { conversationId, userId: senderId },
+    });
     await transaction.communicationMessage.create({
-      data: { conversationId, senderId, body },
+      data: {
+        conversationId,
+        senderId,
+        body,
+        attachmentData: attachment ? Uint8Array.from(attachment.data) : undefined,
+        attachmentName: attachment?.name,
+        attachmentType: attachment?.type,
+      },
     });
     await transaction.communicationConversation.update({
       where: { id: conversationId },
@@ -225,13 +237,31 @@ export async function addConversationMessage(
 }
 
 export async function getConversationDetails(conversationId: string) {
-  await requireSuperAdminPageUser("/super-admin/communication");
+  const admin = await requireSuperAdminPageUser("/super-admin/communication");
+  await prisma.communicationMessage.updateMany({
+    where: { conversationId, senderId: { not: admin.id }, readAt: null },
+    data: { readAt: new Date() },
+  });
   const conversation = await prisma.communicationConversation.findUnique({
     where: { id: conversationId },
-    include: {
+    select: {
+      id: true,
+      subject: true,
+      type: true,
+      status: true,
+      participantIds: true,
       messages: {
         orderBy: { createdAt: "asc" },
         take: 200,
+        select: {
+          id: true,
+          senderId: true,
+          body: true,
+          attachmentName: true,
+          attachmentType: true,
+          readAt: true,
+          createdAt: true,
+        },
       },
     },
   });
@@ -248,9 +278,111 @@ export async function getConversationDetails(conversationId: string) {
     ...conversation,
     messages: conversation.messages.map((message) => ({
       ...message,
+      senderName: senderMap.get(message.senderId)?.name ?? null,
       sender: senderMap.get(message.senderId) ?? null,
     })),
   };
+}
+
+export async function getSuperAdminConversationUpdates(conversationId: string) {
+  const admin = await requireSuperAdminPageUser("/super-admin/communication");
+  const conversation = await prisma.communicationConversation.findUnique({
+    where: { id: conversationId },
+    select: { id: true, status: true },
+  });
+  if (!conversation) return null;
+  await prisma.communicationMessage.updateMany({
+    where: {
+      conversationId,
+      senderId: { not: admin.id },
+      readAt: null,
+    },
+    data: { readAt: new Date() },
+  });
+  const [messages, typing] = await prisma.$transaction([
+    prisma.communicationMessage.findMany({
+      where: { conversationId },
+      select: {
+        id: true,
+        senderId: true,
+        body: true,
+        attachmentName: true,
+        attachmentType: true,
+        readAt: true,
+        createdAt: true,
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: 200,
+    }),
+    prisma.conversationTyping.count({
+      where: {
+        conversationId,
+        userId: { not: admin.id },
+        expiresAt: { gt: new Date() },
+      },
+    }),
+  ]);
+  const senders = await prisma.user.findMany({
+    where: { id: { in: [...new Set(messages.map((message) => message.senderId))] } },
+    select: { id: true, name: true },
+  });
+  const senderNames = new Map(senders.map((sender) => [sender.id, sender.name]));
+  return {
+    messages: messages.map((message) => ({
+      ...message,
+      senderName: senderNames.get(message.senderId) ?? null,
+    })),
+    isOtherParticipantTyping: typing > 0,
+    isOpen: conversation.status === ConversationStatus.open,
+  };
+}
+
+export async function setSuperAdminConversationTyping(
+  conversationId: string,
+  isTyping: boolean,
+) {
+  const admin = await requireSuperAdminPageUser("/super-admin/communication");
+  const conversation = await prisma.communicationConversation.findFirst({
+    where: { id: conversationId, status: ConversationStatus.open },
+    select: { id: true },
+  });
+  if (!conversation) return false;
+  if (!isTyping) {
+    await prisma.conversationTyping.deleteMany({
+      where: { conversationId, userId: admin.id },
+    });
+    return true;
+  }
+  await prisma.conversationTyping.upsert({
+    where: {
+      conversationId_userId: { conversationId, userId: admin.id },
+    },
+    create: {
+      conversationId,
+      userId: admin.id,
+      expiresAt: new Date(Date.now() + 5000),
+    },
+    update: { expiresAt: new Date(Date.now() + 5000) },
+  });
+  return true;
+}
+
+export async function getSuperAdminConversationAttachment(
+  conversationId: string,
+  messageId: string,
+) {
+  await requireSuperAdminPageUser("/super-admin/communication");
+  const message = await prisma.communicationMessage.findFirst({
+    where: { id: messageId, conversationId },
+    select: {
+      attachmentData: true,
+      attachmentName: true,
+      attachmentType: true,
+    },
+  });
+  return message?.attachmentData && message.attachmentName && message.attachmentType
+    ? message
+    : null;
 }
 
 export async function closeCommunicationConversation(
@@ -311,6 +443,54 @@ export async function getCommunicationCampaigns() {
   return { email, sms };
 }
 
+export async function getSuperAdminEmailCampaignDetail(campaignId: string) {
+  await requireSuperAdminPageUser("/super-admin/communication/email-campaigns");
+  const parsedId = userIdSchema.safeParse(campaignId);
+  if (!parsedId.success) return null;
+
+  return prisma.emailCampaign.findUnique({
+    where: { id: parsedId.data },
+    select: {
+      id: true,
+      subject: true,
+      content: true,
+      audience: true,
+      recipientCount: true,
+      status: true,
+      scheduledAt: true,
+      sentAt: true,
+      cancelledAt: true,
+      createdById: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+  });
+}
+
+export async function getSuperAdminSmsCampaignDetail(campaignId: string) {
+  await requireSuperAdminPageUser("/super-admin/communication/sms-campaigns");
+  const parsedId = userIdSchema.safeParse(campaignId);
+  if (!parsedId.success) return null;
+
+  return prisma.smsCampaign.findUnique({
+    where: { id: parsedId.data },
+    select: {
+      id: true,
+      name: true,
+      message: true,
+      audience: true,
+      recipientCount: true,
+      status: true,
+      scheduledAt: true,
+      sentAt: true,
+      cancelledAt: true,
+      createdById: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+  });
+}
+
 export async function createEmailCampaign(
   createdById: string,
   input: {
@@ -320,6 +500,19 @@ export async function createEmailCampaign(
     scheduledAt?: string;
   },
 ) {
+  if (input.scheduledAt) {
+    const smsSettings = await prisma.systemSettings.findUnique({
+      where: { id: "default" },
+      select: { smsEnabled: true, smsApiBaseUrl: true },
+    });
+    if (
+      !smsSettings?.smsEnabled ||
+      !smsSettings.smsApiBaseUrl ||
+      !process.env.SMS_API_KEY
+    ) {
+      throw new Error("SMS provider is not configured");
+    }
+  }
   const status = input.scheduledAt
     ? CommunicationCampaignStatus.scheduled
     : CommunicationCampaignStatus.draft;

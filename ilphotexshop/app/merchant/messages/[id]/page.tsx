@@ -2,18 +2,30 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getMerchantConversationDetail } from "@/lib/data-access/merchant-portal";
-import ConversationReply from "@/components/merchant/conversation-reply";
+import MerchantConversationThread from "@/components/merchant/conversation-thread";
+import {
+  getMerchantWorkspacePermissions,
+  getAuthenticatedUser,
+  requireMerchantPageUser,
+  requireMerchantWorkspacePermission,
+} from "@/lib/authorization";
 
 export const metadata: Metadata = { title: "Conversation | Merchant portal" };
-const dateFormat = new Intl.DateTimeFormat("en-RW", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
-
 export default async function MerchantConversationDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const conversation = await getMerchantConversationDetail(id);
+  await requireMerchantWorkspacePermission("messages.view");
+  const [conversation, merchant] = await Promise.all([
+    getMerchantConversationDetail(id),
+    requireMerchantPageUser("/merchant/messages"),
+  ]);
+  const authenticatedUser = await getAuthenticatedUser();
+  const permissions = authenticatedUser
+    ? await getMerchantWorkspacePermissions(authenticatedUser.id)
+    : null;
   if (!conversation) notFound();
   return (
     <div className="merchant-page">
@@ -22,20 +34,15 @@ export default async function MerchantConversationDetailPage({
         <Link className="merchant-secondary-action" href="/merchant/messages">All conversations</Link>
       </div>
       <section className="merchant-panel merchant-dashboard-section">
-        <div className="merchant-conversation-thread">
-          {conversation.messages.map((message) => (
-            <article className="merchant-conversation-message" key={message.id}>
-              <strong>{message.sender?.name ?? "User"}</strong>
-              <time>{dateFormat.format(message.createdAt)}</time>
-              <p>{message.body}</p>
-            </article>
-          ))}
-        </div>
-        {conversation.status === "open" ? (
-          <ConversationReply conversationId={conversation.id} />
-        ) : (
-          <div className="merchant-info-banner" role="note">This conversation is closed.</div>
-        )}
+        <MerchantConversationThread
+          attachmentUrlPrefix={`/api/seller/messages/${encodeURIComponent(conversation.id)}/attachments`}
+          canReply={!permissions || permissions.isOwner || permissions.permissions.includes("messages.manage")}
+          initialMessages={conversation.messages}
+          isOpen={conversation.status === "open"}
+          messageUrl={`/api/seller/messages/${encodeURIComponent(conversation.id)}`}
+          merchantId={merchant.id}
+          typingUrl={`/api/seller/messages/${encodeURIComponent(conversation.id)}/typing`}
+        />
       </section>
     </div>
   );
