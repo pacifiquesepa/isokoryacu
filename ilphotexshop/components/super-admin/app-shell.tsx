@@ -22,6 +22,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import type { UserRole } from "@prisma/client";
 import {
   superAdminSections,
   superAdminSearchItems,
@@ -31,32 +32,56 @@ type SuperAdminAppShellProps = {
   children: ReactNode;
   userName: string;
   userEmail: string;
+  userRole: UserRole;
 };
+
+const adminSections = superAdminSections.filter(
+  (section) => section.id !== "settings" && section.id !== "monitoring",
+);
+const adminSearchItems = superAdminSearchItems.filter(
+  (item) =>
+    item.sectionLabel !== "System Settings" &&
+    item.sectionLabel !== "System Monitoring",
+);
 
 export default function SuperAdminAppShell({
   children,
   userName,
   userEmail,
+  userRole,
 }: SuperAdminAppShellProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
+  const isAdmin = userRole === "admin";
+  const workspaceBase = isAdmin ? "/admin" : "/super-admin";
+  const workspacePathname = isAdmin
+    ? pathname.replace(/^\/admin(?=\/|$)/, "/super-admin")
+    : pathname;
+  const visibleSections = isAdmin ? adminSections : superAdminSections;
+  const visibleSearchItems = isAdmin ? adminSearchItems : superAdminSearchItems;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openedSection, setOpenedSection] = useState<{
     id: string | null;
     pathname: string;
   } | null>(null);
+  const [prefetchHref, setPrefetchHref] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
+  function workspaceHref(href: string) {
+    return href.replace(/^\/super-admin(?=\/|$)/, workspaceBase);
+  }
+
   const routeSection =
-    superAdminSections.find(
+    visibleSections.find(
       (section) =>
-        pathname === section.href || pathname.startsWith(`${section.href}/`),
+        workspacePathname === section.href ||
+        workspacePathname.startsWith(`${section.href}/`),
     ) ??
-    (pathname.startsWith("/super-admin/records/")
-      ? superAdminSections.find(
-          (section) => section.id === pathname.split("/")[3],
+    (workspacePathname.startsWith("/super-admin/records/")
+      ? visibleSections.find(
+          (section) => section.id === workspacePathname.split("/")[3],
         )
       : undefined);
   const activeSection =
@@ -70,19 +95,19 @@ export default function SuperAdminAppShell({
   const searchResults = useMemo(() => {
     const search = query.trim().toLowerCase();
     if (!search) return [];
-    return superAdminSearchItems
+    return visibleSearchItems
       .filter(
         (item) =>
           item.label.toLowerCase().includes(search) ||
           item.sectionLabel.toLowerCase().includes(search),
       )
       .slice(0, 6);
-  }, [query]);
+  }, [query, visibleSearchItems]);
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (searchResults[0]) {
-      router.push(searchResults[0].href);
+      router.push(workspaceHref(searchResults[0].href));
       setQuery("");
     }
   }
@@ -94,7 +119,7 @@ export default function SuperAdminAppShell({
       .slice(0, 2)
       .map((part) => part[0])
       .join("")
-      .toUpperCase() || "SA";
+      .toUpperCase() || (isAdmin ? "A" : "SA");
 
   return (
     <div
@@ -138,12 +163,15 @@ export default function SuperAdminAppShell({
               {searchResults.length ? (
                 searchResults.map((item) => (
                   <Link
-                    href={item.href}
-                    key={item.href}
+                    href={workspaceHref(item.href)}
+                    key={`${item.sectionLabel}:${item.href}:${item.label}`}
+                    onFocus={() => setPrefetchHref(item.href)}
+                    onPointerEnter={() => setPrefetchHref(item.href)}
                     onClick={() => {
                       setQuery("");
                       setMobileOpen(false);
                     }}
+                    prefetch={prefetchHref === item.href}
                     role="option"
                   >
                     <span>{item.label}</span>
@@ -161,7 +189,7 @@ export default function SuperAdminAppShell({
           <Link
             aria-label="Notification activity"
             className="super-admin-icon-link"
-            href="/super-admin/communication/notifications"
+            href={workspaceHref("/super-admin/communication/notifications")}
             title="Notification activity"
           >
             <Bell aria-hidden="true" size={19} />
@@ -169,7 +197,7 @@ export default function SuperAdminAppShell({
           <Link
             aria-label="Open account profile"
             className="super-admin-icon-link"
-            href="/super-admin/account"
+            href={workspaceHref("/super-admin/account")}
             title="Account"
           >
             <UserCircle aria-hidden="true" size={20} />
@@ -193,12 +221,15 @@ export default function SuperAdminAppShell({
       />
 
       <div className="super-admin-workspace">
-        <aside aria-label="Super admin navigation" className="super-admin-sidebar">
+        <aside
+          aria-label={isAdmin ? "Admin navigation" : "Super admin navigation"}
+          className="super-admin-sidebar"
+        >
           <div className="super-admin-brand">
             <Link
               aria-label="ILPhotoX Shop dashboard"
               className="super-admin-brand-link"
-              href="/super-admin/dashboard"
+              href={workspaceHref("/super-admin/dashboard")}
             >
               <Image
                 alt=""
@@ -208,7 +239,7 @@ export default function SuperAdminAppShell({
               />
               <span className="super-admin-brand-copy">
                 <strong>ILPhotoX Shop</strong>
-                <small>SUPER ADMIN</small>
+                <small>{isAdmin ? "ADMIN" : "SUPER ADMIN"}</small>
               </span>
             </Link>
             <button
@@ -223,7 +254,7 @@ export default function SuperAdminAppShell({
 
           <nav aria-label="Dashboard sections" className="super-admin-main-nav">
             <p className="super-admin-nav-caption">WORKSPACE</p>
-            {superAdminSections.map((section) => {
+            {visibleSections.map((section) => {
               const Icon = section.icon;
               const selected = activeSection?.id === section.id;
               return (
@@ -255,7 +286,8 @@ export default function SuperAdminAppShell({
                       className="super-admin-subnav"
                     >
                       {section.items.map((item) => {
-                        if (!item.href) {
+                        const href = item.href;
+                        if (!href) {
                           return (
                             <span
                               aria-disabled="true"
@@ -268,7 +300,7 @@ export default function SuperAdminAppShell({
                             </span>
                           );
                         }
-                        const [itemPath, itemQuery = ""] = item.href.split("?");
+                        const [itemPath, itemQuery = ""] = href.split("?");
                         const currentQuery = new URLSearchParams(
                           searchParams.toString(),
                         );
@@ -281,7 +313,7 @@ export default function SuperAdminAppShell({
                           "category",
                         ].forEach((key) => currentQuery.delete(key));
                         const active =
-                          pathname === itemPath &&
+                          workspacePathname === itemPath &&
                           (itemQuery
                             ? currentQuery.toString() ===
                               new URLSearchParams(itemQuery).toString()
@@ -290,9 +322,12 @@ export default function SuperAdminAppShell({
                           <Link
                             aria-current={active ? "page" : undefined}
                             className={`super-admin-subnav-link${active ? " is-active" : ""}`}
-                            href={item.href}
-                            key={item.href}
+                            href={workspaceHref(href)}
+                            key={`${section.id}:${href}:${item.label}`}
+                            onFocus={() => setPrefetchHref(href)}
+                            onPointerEnter={() => setPrefetchHref(href)}
                             onClick={() => setMobileOpen(false)}
+                            prefetch={prefetchHref === href}
                           >
                             <span>{item.label}</span>
                             {active && <ChevronRight aria-hidden="true" size={14} />}
@@ -313,7 +348,7 @@ export default function SuperAdminAppShell({
             <div className="super-admin-account-copy">
               <strong>{userName}</strong>
               <span>{userEmail}</span>
-              <small>Super Administrator</small>
+              <small>{isAdmin ? "Administrator" : "Super Administrator"}</small>
             </div>
             <button
               aria-label="Sign out"
@@ -330,7 +365,7 @@ export default function SuperAdminAppShell({
         <main className="super-admin-content">{children}</main>
       </div>
       <footer className="super-admin-global-footer">
-        ILPhotoX Shop · Super admin workspace
+        ILPhotoX Shop · {isAdmin ? "Admin" : "Super admin"} workspace
       </footer>
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type PasswordUpdateResponse = {
   error?: string;
@@ -11,6 +12,7 @@ export default function SuperAdminChangePasswordForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,7 +48,7 @@ export default function SuperAdminChangePasswordForm() {
       form.reset();
       setNotice("Password updated successfully.");
     } catch (caught) {
-      console.error("Could not update Super Admin password", caught);
+      console.error("Could not update administrator password", caught);
       setError(
         caught instanceof Error
           ? caught.message
@@ -100,10 +102,6 @@ export default function SuperAdminChangePasswordForm() {
         Use a password with at least 12 characters.
       </p>
       <div className="super-admin-profile-form-footer">
-        <div aria-live="polite">
-          {error && <p className="is-error">{error}</p>}
-          {notice && <p className="is-success">{notice}</p>}
-        </div>
         <button className="super-admin-primary-action" disabled={busy} type="submit">
           {busy ? "Updating…" : "Update password"}
         </button>

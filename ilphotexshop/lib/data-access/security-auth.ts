@@ -174,16 +174,24 @@ export async function isSecuritySessionValid(
   userId: string,
 ) {
   const now = new Date();
-  const session = await prisma.securitySession.findUnique({
-    where: { sessionToken },
-    select: {
-      id: true,
-      userId: true,
-      isRevoked: true,
-      expiresAt: true,
-      lastSeenAt: true,
-    },
-  });
+  const [session, cachedStatus] = await Promise.all([
+    prisma.securitySession.findUnique({
+      where: { sessionToken },
+      select: {
+        id: true,
+        userId: true,
+        isRevoked: true,
+        expiresAt: true,
+        lastSeenAt: true,
+      },
+    }),
+    redis
+      ? redis.get<string>(redisKeys.securitySession(sessionToken)).catch((error) => {
+          logSessionIndexError(error);
+          return null;
+        })
+      : Promise.resolve(null),
+  ]);
   if (
     !session ||
     session.userId !== userId ||
@@ -205,20 +213,11 @@ export async function isSecuritySessionValid(
       data: { lastSeenAt: now },
     });
   }
-  if (redis) {
-    try {
-      const status = await redis.get<string>(
-        redisKeys.securitySession(sessionToken),
-      );
-      if (status !== "active") {
-        const ttlSeconds = Math.ceil(
-          (session.expiresAt.getTime() - now.getTime()) / 1000,
-        );
-        await cacheSecuritySession(sessionToken, "active", ttlSeconds);
-      }
-    } catch (error) {
-      logSessionIndexError(error);
-    }
+  if (redis && cachedStatus !== "active") {
+    const ttlSeconds = Math.ceil(
+      (session.expiresAt.getTime() - now.getTime()) / 1000,
+    );
+    await cacheSecuritySession(sessionToken, "active", ttlSeconds);
   }
   return true;
 }

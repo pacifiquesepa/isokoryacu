@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
+import PageLoading from "@/components/shared/page-loading";
 import StaffInvitationAcceptanceForm from "@/components/auth/staff-invitation-acceptance-form";
 
 export const metadata: Metadata = {
@@ -17,7 +18,7 @@ export default async function StaffInvitationPage({
   params: Promise<{ token: string }>;
 }) {
   return (
-    <Suspense fallback={<main className="auth-shell"><section className="auth-card"><h1>Loading invitation…</h1></section></main>}>
+    <Suspense fallback={<PageLoading fullScreen message="Loading invitation…" />}>
       <StaffInvitationContent params={params} />
     </Suspense>
   );
@@ -43,7 +44,8 @@ async function StaffInvitationContent({
   });
   const valid =
     invitation &&
-    invitation.status === "pending";
+    invitation.status === "pending" &&
+    invitation.expiresAt > new Date();
 
   return (
     <main className="auth-shell">
@@ -55,7 +57,7 @@ async function StaffInvitationContent({
         {valid ? (
           <>
             <h1>Accept staff invitation</h1>
-            <p>Create your administrator account for {invitation.email}.</p>
+            <p>Create your merchant staff account for {invitation.email}.</p>
             <StaffInvitationAcceptanceForm
               name={invitation.name}
               token={token}

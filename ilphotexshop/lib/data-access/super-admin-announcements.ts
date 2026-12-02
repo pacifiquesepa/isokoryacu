@@ -223,7 +223,10 @@ function getUserAudienceFilter(userId: string, role: UserRole) {
   return audiences;
 }
 
-export async function getActiveAnnouncementsForUser(userId: string) {
+export async function getActiveAnnouncementsForUser(
+  userId: string,
+  { skip = 0, take = 5 }: { skip?: number; take?: number } = {},
+) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { role: true, isSuspended: true, isAnonymized: true },
@@ -247,7 +250,8 @@ export async function getActiveAnnouncementsForUser(userId: string) {
       endsAt: true,
     },
     orderBy: [{ priority: "asc" }, { startsAt: "desc" }],
-    take: 5,
+    skip,
+    take,
   });
 }
 

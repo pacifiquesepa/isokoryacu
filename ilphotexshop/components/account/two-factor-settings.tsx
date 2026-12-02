@@ -4,8 +4,10 @@ import { signOut } from "next-auth/react";
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import QRCode from "qrcode";
+import { useToast } from "@/components/shared/toast-provider";
 
 export default function TwoFactorSettings({ enabled }: { enabled: boolean }) {
+  const notify = useToast();
   const [secret, setSecret] = useState("");
   const [otpauthUrl, setOtpAuthUrl] = useState("");
   const [code, setCode] = useState("");
@@ -30,9 +32,9 @@ export default function TwoFactorSettings({ enabled }: { enabled: boolean }) {
         setEmailEnabled(Boolean(result.email));
       })
       .catch(() => {
-        setMessage("Two-factor status could not be loaded.");
+        notify("Two-factor status could not be loaded.", "error");
       });
-  }, []);
+  }, [notify]);
 
   async function submit(
     action: "setup" | "enable" | "disable" | "configure" | "send_email_otp" | "verify_email_otp",
@@ -72,31 +74,36 @@ export default function TwoFactorSettings({ enabled }: { enabled: boolean }) {
             color: { dark: "#174f91", light: "#ffffff" },
           })
             .then(setQrImage)
-            .catch(() => setMessage("QR code could not be rendered. Use the secret below."));
+          .catch(() => notify("QR code could not be rendered. Use the secret below.", "error"));
         }
         setMessage("Add this authenticator secret to your app, then enter its current six-digit code to enable two-factor authentication.");
       } else if (action === "enable") {
         setSecret("");
         setOtpAuthUrl("");
         setCode("");
-        setMessage("Two-factor authentication is enabled.");
+        setMessage("");
+        notify("Two-factor authentication is enabled.", "success");
       } else if (action === "send_email_otp") {
-        setMessage("A 6-digit verification code was sent to your email.");
+        setMessage("");
+        notify("A 6-digit verification code was sent to your email.", "success");
       } else if (action === "verify_email_otp") {
         setEmailEnabled(true);
         setEmailCode("");
-        setMessage("Email verification is enabled.");
+        setMessage("");
+        notify("Email verification is enabled.", "success");
       } else if (action === "configure") {
         setPassword("");
-        setMessage("Two-factor methods updated.");
+        setMessage("");
+        notify("Two-factor methods updated.", "success");
       } else {
         setPassword("");
         setCode("");
-        setMessage("Two-factor authentication was disabled. Your sessions were revoked; signing out.");
+        setMessage("");
+        notify("Two-factor authentication was disabled. Your sessions were revoked.", "success");
         await signOut({ callbackUrl: "/login" });
       }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Two-factor update failed");
+      notify(error instanceof Error ? error.message : "Two-factor update failed", "error");
     } finally {
       setPending(false);
     }
@@ -194,7 +201,7 @@ export default function TwoFactorSettings({ enabled }: { enabled: boolean }) {
           Save verification methods
         </button>
       </div>
-      <p aria-live="polite" role={message && message.includes("failed") ? "alert" : undefined}>{message}</p>
+      {message && <p>{message}</p>}
     </section>
   );
 }

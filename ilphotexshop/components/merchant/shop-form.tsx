@@ -12,6 +12,7 @@ import {
   Store,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 import {
   merchantShopCategories,
   type MerchantBusinessHour,
@@ -74,6 +75,7 @@ export default function MerchantShopForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
   const businessDetailsChanged =
     shopName.trim() !== profile.name ||
     businessAddress.trim() !== profile.businessAddress;
@@ -371,7 +373,7 @@ export default function MerchantShopForm({
                 id="merchant-shop-phone"
                 maxLength={32}
                 name="phone"
-                pattern="^\+?[0-9][0-9 ()-]*$"
+                pattern="^\+?[0-9][0-9 \(\)\-]*$"
                 type="tel"
                 defaultValue={profile.phone ?? ""}
               />
@@ -631,10 +633,6 @@ export default function MerchantShopForm({
       )}
 
       <div className="merchant-shop-form-footer">
-        <div aria-live="polite">
-          {error && <p className="merchant-form-error">{error}</p>}
-          {notice && <p className="merchant-form-success">{notice}</p>}
-        </div>
         <button className="merchant-primary-action" disabled={busy} type="submit">
           {busy ? "Saving…" : `Save ${sectionName}`}
         </button>

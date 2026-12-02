@@ -13,6 +13,7 @@ import {
   productCategoryUpdateSchema,
 } from "@/lib/validation/products";
 import { z } from "zod";
+import { invalidateSuperAdminRecordLists } from "@/lib/super-admin-cache-tags";
 
 function categoryConflictResponse(error: unknown) {
   if (error instanceof ProductCategoryInUseError) {
@@ -45,6 +46,7 @@ export async function POST(request: Request) {
     const body = await parseJsonRequest(request, productCategoryCreateSchema);
     if (!body.success) return body.response;
     const category = await createProductCategory(body.data);
+    invalidateSuperAdminRecordLists();
     return Response.json(category, { status: 201 });
   } catch (error) {
     const conflict = categoryConflictResponse(error);
@@ -60,6 +62,7 @@ export async function PATCH(request: Request) {
     if (!body.success) return body.response;
     const updated = await updateProductCategory(body.data);
     if (!updated) return Response.json({ error: "Category not found" }, { status: 404 });
+    invalidateSuperAdminRecordLists();
     return Response.json(body.data);
   } catch (error) {
     const conflict = categoryConflictResponse(error);
@@ -78,6 +81,7 @@ export async function DELETE(request: Request) {
     if (!body.success) return body.response;
     const deleted = await deleteProductCategory(body.data.slug);
     if (!deleted) return Response.json({ error: "Category not found" }, { status: 404 });
+    invalidateSuperAdminRecordLists();
     return new Response(null, { status: 204 });
   } catch (error) {
     const conflict = categoryConflictResponse(error);

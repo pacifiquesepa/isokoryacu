@@ -2,11 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function ConversationReply({ conversationId }: { conversationId: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,7 +42,6 @@ export default function ConversationReply({ conversationId }: { conversationId: 
     <form className="merchant-form-grid" onSubmit={submit}>
       <label>Reply<textarea name="body" maxLength={4000} minLength={1} required rows={4} /></label>
       <button className="merchant-primary-action" disabled={busy} type="submit">{busy ? "Sending…" : "Send reply"}</button>
-      {error && <p className="merchant-form-error" role="alert">{error}</p>}
     </form>
   );
 }

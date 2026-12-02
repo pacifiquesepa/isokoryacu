@@ -24,13 +24,21 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { ReactNode } from "react";
 import CartDrawer, { type CartItem } from "@/components/marketplace/cart-drawer";
 import SupportWidget from "@/components/marketplace/support-widget";
 import LanguageSelector from "@/components/marketplace/language-selector";
 import ProductCard from "@/components/marketplace/product-card";
 import RequestProductQuote from "@/components/marketplace/request-product-quote";
+import StorefrontBannerSlot from "@/components/marketplace/storefront-banner-slot";
+import type { StorefrontBanner } from "@/components/marketplace/storefront-banner-slot";
 import type { Product } from "@/data/products";
 import {
   formatMoney,
@@ -40,6 +48,14 @@ import {
   type Language,
 } from "@/lib/marketplace-i18n";
 import { recordCartEvent } from "@/lib/marketplace-cart-analytics";
+import {
+  areCustomerCartSnapshotsEqual,
+  fetchCustomerCart,
+  mergeCustomerCartSnapshots,
+  parseStoredCartEntries,
+  saveCustomerCart,
+} from "@/lib/customer-cart-client";
+import type { CustomerCartSnapshot } from "@/lib/customer-cart-types";
 import {
   getMarketplaceLanguageSnapshot,
   getServerMarketplaceLanguageSnapshot,
@@ -51,7 +67,9 @@ type MarketplaceProps = {
   products: Product[];
   categories: { slug: string; name: string }[];
   userRole: UserRole | null;
+  customerId: string | null;
   announcementSlot?: ReactNode;
+  categoryBanners?: StorefrontBanner[];
   marketing?: {
     banners: {
       id: string;
@@ -70,6 +88,7 @@ type ColorMode = "light" | "dark";
 const colorModeStorageKey = "ilphotox-color-mode";
 const colorModeChangeEvent = "ilphotox-color-mode-change";
 const cartStorageKey = "ilphotox-cart";
+const savedCartStorageKey = "ilphotox-saved-for-later";
 
 function subscribeToColorMode(onChange: () => void) {
   window.addEventListener("storage", onChange);
@@ -90,12 +109,30 @@ function getServerColorModeSnapshot(): ColorMode {
   return "light";
 }
 
+function getCustomerCartSnapshot(
+  items: CartItem[],
+  savedItems: CartItem[],
+): CustomerCartSnapshot {
+  return {
+    items: items.map(({ product, quantity }) => ({
+      productId: product.id,
+      quantity,
+    })),
+    savedForLater: savedItems.map(({ product, quantity }) => ({
+      productId: product.id,
+      quantity,
+    })),
+  };
+}
+
 export default function Marketplace({
   products,
   categories: productCategories,
   userRole,
+  customerId,
   announcementSlot,
   marketing,
+  categoryBanners = [],
 }: MarketplaceProps) {
   const router = useRouter();
   const language = useSyncExternalStore(
@@ -114,10 +151,15 @@ export default function Marketplace({
     getServerColorModeSnapshot,
   );
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [savedCartItems, setSavedCartItems] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [cartHydrated, setCartHydrated] = useState(false);
+  const [accountCartReady, setAccountCartReady] = useState(false);
   const [cartAdjusted, setCartAdjusted] = useState(false);
   const [cartStorageFailed, setCartStorageFailed] = useState(false);
+  const cartWriteQueue = useRef<Promise<void>>(Promise.resolve());
+  const cartWriteRevision = useRef(0);
+  const cartWriteTimer = useRef<number | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const t = (key: Parameters<typeof translate>[1]) => translate(language, key);
@@ -160,71 +202,226 @@ export default function Marketplace({
   }, [colorMode]);
 
   useEffect(() => {
-    try {
-      const savedCart = window.localStorage.getItem(cartStorageKey);
-      if (savedCart) {
-        const parsed: unknown = JSON.parse(savedCart);
-        const availableProducts = new Map(
-          products.map((product) => [product.id, product]),
-        );
-        let adjusted = false;
-        const restoredItems: CartItem[] = [];
+    const params = new URLSearchParams(window.location.search);
+    const initialSearch = params.get("search")?.trim().slice(0, 100) ?? "";
+    const requestedSort = params.get("sort");
+    const showDealsOnly = params.get("deals") === "1";
 
-        if (Array.isArray(parsed)) {
-          for (const entry of parsed) {
-            if (
-              !entry ||
-              typeof entry !== "object" ||
-              !("productId" in entry) ||
-              !("quantity" in entry) ||
-              typeof entry.productId !== "string" ||
-              typeof entry.quantity !== "number" ||
-              !Number.isInteger(entry.quantity) ||
-              entry.quantity < 1
-            ) {
-              adjusted = true;
-              continue;
-            }
-
-            const product = availableProducts.get(entry.productId);
-            if (
-              !product ||
-              (product.minimumPrice != null && product.maximumPrice != null)
-            ) {
-              adjusted = true;
-              continue;
-            }
-            const stockLimit = Math.min(product.stockQuantity ?? 100, 100);
-            if (stockLimit < 1) {
-              adjusted = true;
-              continue;
-            }
-            const quantity = Math.min(entry.quantity, stockLimit);
-            if (quantity !== entry.quantity) adjusted = true;
-            restoredItems.push({ product, quantity });
-          }
-        } else {
-          adjusted = true;
-        }
-
-        // Read browser-only cart data after mount to keep server and client markup aligned.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setCartItems(restoredItems);
-        setCartAdjusted(adjusted);
+    const frameId = window.requestAnimationFrame(() => {
+      if (initialSearch) setSearch(initialSearch);
+      if (
+        requestedSort === "price-low" ||
+        requestedSort === "price-high" ||
+        requestedSort === "rating"
+      ) {
+        setSortOrder(requestedSort);
       }
+      if (showDealsOnly) setDealsOnly(true);
+
+      if (initialSearch || requestedSort || showDealsOnly) {
+        document.getElementById("ibicuruzwa")?.scrollIntoView({
+          block: "start",
+        });
+      }
+    });
+
+    return () => window.cancelAnimationFrame(frameId);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let browserStorageFailed = false;
+    const availableProducts = new Map(
+      products.map((product) => [product.id, product]),
+    );
+    let guestCart = { entries: [] as { productId: string; quantity: number }[], adjusted: false };
+    let guestSaved = { entries: [] as { productId: string; quantity: number }[], adjusted: false };
+
+    try {
+      guestCart = parseStoredCartEntries(
+        window.localStorage.getItem(cartStorageKey),
+      );
+      guestSaved = parseStoredCartEntries(
+        window.localStorage.getItem(savedCartStorageKey),
+      );
+    } catch (error) {
+      console.error("Failed to read the browser cart", error);
+      browserStorageFailed = true;
+    }
+
+    function restoreGuestEntries(
+      entries: { productId: string; quantity: number }[],
+    ) {
+      let adjusted = false;
+      const restored = entries.flatMap(({ productId, quantity }) => {
+        const product = availableProducts.get(productId);
+        if (
+          !product ||
+          (product.minimumPrice != null && product.maximumPrice != null)
+        ) {
+          adjusted = true;
+          return [];
+        }
+        const stockLimit = Math.min(product.stockQuantity ?? 100, 100);
+        if (stockLimit < 1) {
+          adjusted = true;
+          return [];
+        }
+        const validQuantity = Math.min(quantity, stockLimit);
+        if (validQuantity !== quantity) adjusted = true;
+        return [{ product, quantity: validQuantity }];
+      });
+      return { restored, adjusted };
+    }
+
+    async function restoreCart() {
+      try {
+        if (customerId) {
+          let persisted = await fetchCustomerCart();
+          const guest = {
+            items: guestCart.entries,
+            savedForLater: guestSaved.entries,
+          };
+          if (guest.items.length || guest.savedForLater.length) {
+            persisted = await saveCustomerCart(
+              mergeCustomerCartSnapshots(
+                {
+                  items: persisted.items.map(({ productId, quantity }) => ({
+                    productId,
+                    quantity,
+                  })),
+                  savedForLater: persisted.savedForLater.map(
+                    ({ productId, quantity }) => ({ productId, quantity }),
+                  ),
+                },
+                guest,
+              ),
+            );
+            try {
+              window.localStorage.removeItem(cartStorageKey);
+              window.localStorage.removeItem(savedCartStorageKey);
+            } catch (error) {
+              console.error("Failed to remove the merged browser cart", error);
+              browserStorageFailed = true;
+            }
+          }
+          if (!active) return;
+          setCartItems(
+            persisted.items.map(({ product, quantity }) => ({
+              product,
+              quantity,
+            })),
+          );
+          setSavedCartItems(
+            persisted.savedForLater.map(({ product, quantity }) => ({
+              product,
+              quantity,
+            })),
+          );
+          setCartAdjusted(
+            guestCart.adjusted ||
+              guestSaved.adjusted ||
+              Boolean(persisted.removedProductIds?.length),
+          );
+          setCartStorageFailed(browserStorageFailed);
+          setAccountCartReady(true);
+        } else {
+          const restoredCart = restoreGuestEntries(guestCart.entries);
+          const restoredSaved = restoreGuestEntries(guestSaved.entries);
+          if (!active) return;
+          setCartItems(restoredCart.restored);
+          setSavedCartItems(restoredSaved.restored);
+          setCartAdjusted(
+            guestCart.adjusted ||
+              guestSaved.adjusted ||
+              restoredCart.adjusted ||
+              restoredSaved.adjusted,
+          );
+          setCartStorageFailed(browserStorageFailed);
+        }
+      } catch (error) {
+        console.error("Failed to restore the saved cart", error);
+        if (!active) return;
+        if (customerId) setAccountCartReady(false);
+        const restoredCart = restoreGuestEntries(guestCart.entries);
+        const restoredSaved = restoreGuestEntries(guestSaved.entries);
+        setCartItems(restoredCart.restored);
+        setSavedCartItems(restoredSaved.restored);
+        setCartAdjusted(
+          guestCart.adjusted ||
+            guestSaved.adjusted ||
+            restoredCart.adjusted ||
+            restoredSaved.adjusted,
+        );
+        setCartStorageFailed(true);
+      } finally {
+        if (active) setCartHydrated(true);
+      }
+    }
+
+    const checkoutFrame = window.requestAnimationFrame(() => {
       if (new URLSearchParams(window.location.search).get("checkout") === "1") {
         setIsCartOpen(true);
       }
-    } catch (error) {
-      console.error("Failed to restore the saved cart", error);
-      setCartStorageFailed(true);
-    } finally {
-      setCartHydrated(true);
-    }
-  }, [products]);
+    });
+    void restoreCart();
+    return () => {
+      active = false;
+      window.cancelAnimationFrame(checkoutFrame);
+    };
+  }, [customerId, products]);
 
   useEffect(() => {
     if (!cartHydrated) return;
+
+    if (customerId) {
+      if (!accountCartReady) return;
+      const snapshot = getCustomerCartSnapshot(cartItems, savedCartItems);
+      const currentRevision = ++cartWriteRevision.current;
+      const timer = window.setTimeout(() => {
+        cartWriteTimer.current = null;
+        const request = queueCustomerCartWrite(snapshot);
+        void request.then(
+          (result) => {
+            if (currentRevision !== cartWriteRevision.current) return;
+            const canonicalSnapshot = {
+              items: result.items.map(({ productId, quantity }) => ({
+                productId,
+                quantity,
+              })),
+              savedForLater: result.savedForLater.map(
+                ({ productId, quantity }) => ({ productId, quantity }),
+              ),
+            };
+            if (!areCustomerCartSnapshotsEqual(canonicalSnapshot, snapshot)) {
+              setCartItems(
+                result.items.map(({ product, quantity }) => ({
+                  product,
+                  quantity,
+                })),
+              );
+              setSavedCartItems(
+                result.savedForLater.map(({ product, quantity }) => ({
+                  product,
+                  quantity,
+                })),
+              );
+              setCartAdjusted(true);
+            }
+            setCartStorageFailed(false);
+          },
+          (error: unknown) => {
+            console.error("Failed to save the customer cart", error);
+            if (currentRevision === cartWriteRevision.current) {
+              setCartStorageFailed(true);
+            }
+          },
+        );
+      }, 250);
+      cartWriteTimer.current = timer;
+      return () => window.clearTimeout(timer);
+    }
+
     try {
       window.localStorage.setItem(
         cartStorageKey,
@@ -235,13 +432,20 @@ export default function Marketplace({
           })),
         ),
       );
+      window.localStorage.setItem(
+        savedCartStorageKey,
+        JSON.stringify(
+          savedCartItems.map(({ product, quantity }) => ({
+            productId: product.id,
+            quantity,
+          })),
+        ),
+      );
     } catch (error) {
       console.error("Failed to save the cart", error);
-      // Surface a failed browser-storage sync in the cart UI.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setCartStorageFailed(true);
+      window.setTimeout(() => setCartStorageFailed(true), 0);
     }
-  }, [cartHydrated, cartItems]);
+  }, [accountCartReady, cartHydrated, cartItems, customerId, savedCartItems]);
 
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
@@ -309,6 +513,83 @@ export default function Marketplace({
 
   const cartCount = cartItems.reduce((total, item) => total + item.quantity, 0);
 
+  function queueCustomerCartWrite(snapshot: CustomerCartSnapshot) {
+    const request = cartWriteQueue.current.then(() =>
+      saveCustomerCart(snapshot),
+    );
+    cartWriteQueue.current = request.then(
+      () => undefined,
+      () => undefined,
+    );
+    return request;
+  }
+
+  function persistCartAndNavigate(
+    path: string,
+    snapshot = getCustomerCartSnapshot(cartItems, savedCartItems),
+  ) {
+    if (!customerId) {
+      setIsCartOpen(false);
+      router.push(path);
+      return;
+    }
+    if (!accountCartReady) {
+      setCartStorageFailed(true);
+      setIsCartOpen(true);
+      return;
+    }
+    if (cartWriteTimer.current !== null) {
+      window.clearTimeout(cartWriteTimer.current);
+      cartWriteTimer.current = null;
+    }
+
+    const currentRevision = ++cartWriteRevision.current;
+    setCartStorageFailed(false);
+    const request = queueCustomerCartWrite(snapshot);
+    void request.then(
+      (result) => {
+        if (currentRevision !== cartWriteRevision.current) return;
+        const canonicalSnapshot = getCustomerCartSnapshot(
+          result.items.map(({ product, quantity }) => ({ product, quantity })),
+          result.savedForLater.map(({ product, quantity }) => ({
+            product,
+            quantity,
+          })),
+        );
+        if (!areCustomerCartSnapshotsEqual(canonicalSnapshot, snapshot)) {
+          setCartItems(
+            result.items.map(({ product, quantity }) => ({
+              product,
+              quantity,
+            })),
+          );
+          setSavedCartItems(
+            result.savedForLater.map(({ product, quantity }) => ({
+              product,
+              quantity,
+            })),
+          );
+          setCartAdjusted(true);
+        }
+        if (result.removedProductIds?.length) {
+          setCartStorageFailed(false);
+          setIsCartOpen(true);
+          return;
+        }
+        setCartStorageFailed(false);
+        setIsCartOpen(false);
+        router.push(path);
+      },
+      (error: unknown) => {
+        console.error("Failed to save the customer cart before navigation", error);
+        if (currentRevision === cartWriteRevision.current) {
+          setCartStorageFailed(true);
+          setIsCartOpen(true);
+        }
+      },
+    );
+  }
+
   function updateCartItems(updater: (items: CartItem[]) => CartItem[]) {
     setCartStorageFailed(false);
     setCartItems(updater);
@@ -343,28 +624,42 @@ export default function Marketplace({
 
   function buyNow(product: Product) {
     if (product.minimumPrice != null && product.maximumPrice != null) return;
-    addToCart(product);
+    const stockLimit = Math.min(product.stockQuantity ?? 100, 100);
+    if (stockLimit < 1) return;
     const existing = cartItems.find((item) => item.product.id === product.id);
+    if (existing && existing.quantity >= stockLimit) return;
     const quantity = existing
-      ? Math.min(existing.quantity + 1, Math.min(product.stockQuantity ?? 100, 100))
+      ? Math.min(existing.quantity + 1, stockLimit)
       : 1;
     const nextCart = existing
       ? cartItems.map((item) =>
-          item.product.id === product.id
-            ? { ...item, quantity }
-            : item,
+          item.product.id === product.id ? { ...item, quantity } : item,
         )
       : [...cartItems, { product, quantity }];
-    window.localStorage.setItem(
-      cartStorageKey,
-      JSON.stringify(
-        nextCart.map((item) => ({
-          productId: item.product.id,
-          quantity: item.quantity,
-        })),
-      ),
+    updateCartItems(() => nextCart);
+    recordCartEvent(product.id, "cart_add");
+    persistCartAndNavigate(
+      "/checkout",
+      getCustomerCartSnapshot(nextCart, savedCartItems),
     );
-    router.push("/checkout");
+  }
+
+  function saveForLater(productId: string) {
+    const savedItem = cartItems.find((item) => item.product.id === productId);
+    if (!savedItem) return;
+    setCartStorageFailed(false);
+    setSavedCartItems((currentItems) => {
+      const existing = currentItems.find(
+        (item) => item.product.id === productId,
+      );
+      return existing
+        ? currentItems
+        : [...currentItems, savedItem];
+    });
+    updateCartItems((currentItems) =>
+      currentItems.filter((item) => item.product.id !== productId),
+    );
+    recordCartEvent(productId, "cart_remove");
   }
 
   function changeQuantity(productId: string, change: number) {
@@ -574,7 +869,7 @@ export default function Marketplace({
                 <button
                   className="cart-button"
                   type="button"
-                  onClick={() => router.push("/checkout")}
+                  onClick={() => persistCartAndNavigate("/checkout")}
                   aria-label={t("cartAria").replace("{count}", String(cartCount))}
                 >
                   <ShoppingBag size={19} />
@@ -662,7 +957,7 @@ export default function Marketplace({
 
       <section className="hero-section">
         <div className="hero-copy">
-          <div className="hero-popular-card">
+          <div className="hero-popular-card" id="market-featured-products">
             <div className="hero-popular-header">
               <h1>{t("featuredProducts")}</h1>
               <a
@@ -737,6 +1032,7 @@ export default function Marketplace({
             <ChevronDown size={15} />
           </label>
         </div>
+        <StorefrontBannerSlot banners={categoryBanners} placement="category" />
         <div className="product-toolbar" id="ibyiciro">
           <div className="product-filter-row">
             {categories.map(({ key, label }) => (
@@ -851,7 +1147,21 @@ export default function Marketplace({
           items={cartItems}
           cartAdjusted={cartAdjusted}
           cartStorageFailed={cartStorageFailed}
+          showAccountCart={userRole === "customer"}
+          onSaveForLater={saveForLater}
           onClose={() => setIsCartOpen(false)}
+          onCheckout={(event) => {
+            if (customerId) {
+              event.preventDefault();
+              persistCartAndNavigate("/checkout");
+            } else {
+              setIsCartOpen(false);
+            }
+          }}
+          onOpenFullCart={(event) => {
+            event.preventDefault();
+            persistCartAndNavigate("/account/cart");
+          }}
           onChangeQuantity={changeQuantity}
           onRemove={(productId) =>
             updateCartItems((currentItems) =>
@@ -950,7 +1260,10 @@ export default function Marketplace({
                       : "productDescription",
                   )}
               </p>
-              {(selectedProduct.brand || selectedProduct.sku) && (
+              {(selectedProduct.brand ||
+                selectedProduct.sku ||
+                selectedProduct.subcategory ||
+                selectedProduct.condition) && (
                 <dl className="modal-product-meta">
                   {selectedProduct.brand && (
                     <div><dt>{t("productBrand")}</dt><dd>{selectedProduct.brand}</dd></div>
@@ -960,6 +1273,12 @@ export default function Marketplace({
                   )}
                   {selectedProduct.subcategory && (
                     <div><dt>{t("productSubcategory")}</dt><dd>{selectedProduct.subcategory}</dd></div>
+                  )}
+                  {selectedProduct.condition && (
+                    <div>
+                      <dt>{t("productCondition")}</dt>
+                      <dd>{t(selectedProduct.condition === "used" ? "productUsed" : "productNew")}</dd>
+                    </div>
                   )}
                 </dl>
               )}
@@ -986,6 +1305,12 @@ export default function Marketplace({
                 <section className="modal-product-extra">
                   <h3>{t("productReturnPolicy")}</h3>
                   <p>{selectedProduct.returnPolicy}</p>
+                </section>
+              )}
+              {selectedProduct.deliveryInformation && (
+                <section className="modal-product-extra">
+                  <h3>{t("productDeliveryInformation")}</h3>
+                  <p>{selectedProduct.deliveryInformation}</p>
                 </section>
               )}
               {selectedProduct.minimumPrice != null &&

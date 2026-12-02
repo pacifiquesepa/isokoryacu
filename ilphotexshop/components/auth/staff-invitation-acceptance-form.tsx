@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function StaffInvitationAcceptanceForm({
   name,
@@ -12,16 +13,19 @@ export default function StaffInvitationAcceptanceForm({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (password !== confirmPassword) {
-      setMessage("Passwords do not match.");
+      setError("Passwords do not match.");
       return;
     }
     setBusy(true);
-    setMessage("");
+    setError("");
+    setNotice("");
     try {
       const response = await fetch("/api/staff-invitations/accept", {
         method: "POST",
@@ -32,9 +36,9 @@ export default function StaffInvitationAcceptanceForm({
         | { error?: string }
         | null;
       if (!response.ok) throw new Error(body?.error || "Invitation could not be accepted");
-      setMessage("Invitation accepted. You can now sign in.");
+      setNotice("Invitation accepted. You can now sign in.");
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Invitation could not be accepted");
+      setError(caught instanceof Error ? caught.message : "Invitation could not be accepted");
     } finally {
       setBusy(false);
     }
@@ -71,7 +75,6 @@ export default function StaffInvitationAcceptanceForm({
       <button className="auth-primary-button" disabled={busy} type="submit">
         {busy ? "Creating account…" : "Accept invitation"}
       </button>
-      {message && <p role="status">{message}</p>}
     </form>
   );
 }

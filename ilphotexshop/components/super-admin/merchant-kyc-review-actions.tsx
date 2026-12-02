@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type MerchantKycReviewActionsProps = {
   applicationId: string;
@@ -17,6 +18,7 @@ export default function MerchantKycReviewActions({
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useToastStatus(error);
 
   async function submitDecision() {
     if (!decision) return;
@@ -137,9 +139,6 @@ export default function MerchantKycReviewActions({
           </button>
         </div>
       )}
-      <p aria-live="polite" className="super-admin-row-action-error">
-        {error}
-      </p>
     </div>
   );
 }

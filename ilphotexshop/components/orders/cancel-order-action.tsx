@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useToast } from "@/components/shared/toast-provider";
 
 export default function CustomerOrderCancelAction({
   orderId,
@@ -11,15 +12,13 @@ export default function CustomerOrderCancelAction({
   status: string;
 }) {
   const router = useRouter();
+  const notify = useToast();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-
   if (status !== "pending") return null;
 
   async function cancelOrder() {
     setBusy(true);
-    setMessage("");
     try {
       const response = await fetch(
         `/api/orders/${encodeURIComponent(orderId)}/cancel`,
@@ -27,15 +26,15 @@ export default function CustomerOrderCancelAction({
       );
       const result = (await response.json()) as { error?: string };
       if (!response.ok) {
-        setMessage(result.error ?? "The order could not be cancelled.");
+        notify(result.error ?? "The order could not be cancelled.", "error");
         return;
       }
       setConfirming(false);
-      setMessage("Order cancelled.");
+      notify("Order cancelled.", "success");
       router.refresh();
     } catch (error) {
       console.error("Could not cancel customer order", error);
-      setMessage("The order could not be cancelled. Please try again.");
+      notify("The order could not be cancelled. Please try again.", "error");
     } finally {
       setBusy(false);
     }
@@ -72,7 +71,6 @@ export default function CustomerOrderCancelAction({
           Cancel order
         </button>
       )}
-      <p aria-live="polite">{message}</p>
     </div>
   );
 }

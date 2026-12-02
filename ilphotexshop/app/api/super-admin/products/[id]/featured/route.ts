@@ -12,6 +12,7 @@ import {
   featureProductSchema,
   productIdSchema,
 } from "@/lib/validation/products";
+import { invalidateSuperAdminRecordLists } from "@/lib/super-admin-cache-tags";
 
 export async function PATCH(
   request: Request,
@@ -42,6 +43,7 @@ export async function PATCH(
 
     revalidatePath("/super-admin/products/featured-products");
     revalidatePath("/");
+    invalidateSuperAdminRecordLists();
     return Response.json(
       { id: parsedId.data, isFeatured: body.data.isFeatured },
       { headers: { "Cache-Control": "no-store" } },

@@ -12,6 +12,7 @@ import {
   type MerchantOrderFilter,
 } from "@/lib/data-access/merchant-dashboard";
 import { getMerchantOrderPaymentStatus } from "@/lib/merchant-order-payment";
+import MerchantLoadingState from "@/components/merchant/loading-state";
 
 export const metadata: Metadata = {
   title: "My orders | Merchant portal",
@@ -26,17 +27,25 @@ const dateFormat = new Intl.DateTimeFormat("en-RW", {
 });
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export default async function MerchantOrdersPage({
+export default function MerchantOrdersPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
+  return (
+    <Suspense fallback={<MerchantLoadingState />}>
+      <MerchantOrdersPageContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function MerchantOrdersPageContent({
   searchParams,
 }: {
   searchParams: SearchParams;
 }) {
   await requireMerchantWorkspacePermission("orders.view");
-  return (
-    <Suspense fallback={<div className="merchant-loading">Loading your orders…</div>}>
-      <MerchantOrdersContent searchParams={searchParams} />
-    </Suspense>
-  );
+  return <MerchantOrdersContent searchParams={searchParams} />;
 }
 
 async function MerchantOrdersContent({
@@ -132,9 +141,11 @@ async function MerchantOrdersContent({
                     cashCollectedAt: order.cashCollectedAt,
                     proofStatuses: order.paymentProofs.map((proof) => proof.status),
                   });
+                  const subOrderId =
+                    order.merchantSubOrders[0]?.id ?? order.id;
                   return (
                     <tr key={order.id}>
-                      <td><strong>#{order.id.slice(-8).toUpperCase()}</strong></td>
+                      <td><strong>#{subOrderId.slice(-8).toUpperCase()}</strong></td>
                       <td>{order.items.reduce((sum, item) => sum + item.quantity, 0)}</td>
                       <td>{numberFormat.format(sellerSubtotal)} RWF</td>
                       <td>
@@ -146,7 +157,7 @@ async function MerchantOrdersContent({
                       <td>{dateFormat.format(order.createdAt)}</td>
                       <td>
                         <Link
-                          aria-label={`View order ${order.id}`}
+                          aria-label={`View sub-order ${subOrderId}`}
                           className="merchant-table-action"
                           href={`/merchant/orders/${encodeURIComponent(order.id)}`}
                         >

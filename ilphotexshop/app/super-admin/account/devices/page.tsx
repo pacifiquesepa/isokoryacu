@@ -30,7 +30,7 @@ export default async function SuperAdminDevicesPage() {
             Profile &amp; Account / Devices &amp; Sessions
           </div>
           <h1>Devices &amp; Sessions</h1>
-          <p>Review sessions belonging to this Super Admin account.</p>
+          <p>Review sessions belonging to this administrator account.</p>
         </div>
         <Laptop aria-hidden="true" size={25} />
       </div>

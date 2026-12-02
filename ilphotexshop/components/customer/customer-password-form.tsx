@@ -2,6 +2,7 @@
 
 import { signOut } from "next-auth/react";
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type PasswordUpdateResponse = {
   error?: string;
@@ -15,6 +16,7 @@ export default function CustomerPasswordForm({
 } = {}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -104,9 +106,6 @@ export default function CustomerPasswordForm({
         </label>
       </div>
       <div className="customer-account-form-footer">
-        <p aria-live="polite" className={error ? "is-error" : ""}>
-          {error}
-        </p>
         <button disabled={busy} type="submit">
           {busy ? "Updating…" : "Update password"}
         </button>

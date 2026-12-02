@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { CreditCard } from "lucide-react";
 import PaymentSettingsForm from "@/components/super-admin/payment-settings-form";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getPaymentSystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = {
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function PaymentSettingsPage() {
-  await requireSuperAdminPageUser("/super-admin/settings/payment");
+  await requireSuperAdminOnlyPageUser("/super-admin/settings/payment");
   const settings = await getPaymentSystemSettings();
   return (
     <div className="super-admin-records-page">

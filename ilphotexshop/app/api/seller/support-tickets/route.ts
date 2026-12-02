@@ -9,6 +9,7 @@ const ticketSchema = z
     subject: z.string().trim().min(3).max(200),
     description: z.string().trim().min(3).max(4000),
     category: z.string().trim().min(2).max(100),
+    recipientRole: z.enum(["admin", "super_admin"]),
   })
   .strict();
 
@@ -23,6 +24,7 @@ export async function POST(request: Request) {
         subject: body.data.subject,
         description: body.data.description,
         category: body.data.category,
+        recipientRole: body.data.recipientRole,
         priority: "normal",
         status: "open",
       },

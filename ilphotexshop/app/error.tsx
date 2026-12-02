@@ -1,6 +1,9 @@
 "use client";
 
+import Image from "next/image";
+import Link from "next/link";
 import { useEffect } from "react";
+import styles from "./error.module.css";
 
 export default function Error({
   error,
@@ -14,15 +17,43 @@ export default function Error({
   }, [error]);
 
   return (
-    <main className="page-error">
-      <div>
-        <p className="eyebrow">ILPhotoX Shop</p>
-        <h1>The marketplace is temporarily unavailable.</h1>
-        <p>Please try again in a moment.</p>
-        <button className="button button-primary" type="button" onClick={reset}>
-          Try again
-        </button>
-      </div>
+    <main className={styles.page}>
+      <section aria-labelledby="error-title" className={styles.card}>
+        <Link aria-label="ILPhotoX Shop home" className={styles.brand} href="/">
+          <Image
+            alt="ILPhotoX Shop"
+            className={styles.logo}
+            height={59}
+            priority
+            src="/ilphotox-shop-logo.png"
+            width={120}
+          />
+        </Link>
+
+        <div aria-hidden="true" className={styles.errorMark}>
+          !
+        </div>
+        <p className={styles.eyebrow}>A temporary problem occurred</p>
+        <h1 id="error-title" className={styles.title}>
+          We couldn’t load this page
+        </h1>
+        <p className={styles.message} role="alert">
+          Something went wrong while opening the marketplace. Please try again.
+        </p>
+
+        <div className={styles.actions}>
+          <button className={styles.retry} onClick={reset} type="button">
+            Try again
+          </button>
+          <Link className={styles.home} href="/">
+            Return to home
+          </Link>
+        </div>
+
+        <p className={styles.help}>
+          If the problem continues, please come back in a little while.
+        </p>
+      </section>
     </main>
   );
 }

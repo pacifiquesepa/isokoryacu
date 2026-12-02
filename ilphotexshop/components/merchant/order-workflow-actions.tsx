@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type MerchantFulfillmentStatus =
   | "pending"
@@ -28,6 +29,7 @@ export default function MerchantOrderWorkflowActions({
   const [trackingNumber, setTrackingNumber] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function updateStatus(nextStatus: MerchantFulfillmentStatus) {
     setBusy(true);
@@ -196,11 +198,6 @@ export default function MerchantOrderWorkflowActions({
           {status === "delivered"
             ? "Waiting for the customer to confirm receipt."
             : "This fulfillment is cancelled."}
-        </span>
-      )}
-      {error && (
-        <span className="merchant-form-error" role="alert">
-          {error}
         </span>
       )}
     </div>

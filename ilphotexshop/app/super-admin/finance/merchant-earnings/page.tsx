@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ArrowLeft, Eye, WalletCards } from "lucide-react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { getSuperAdminMerchantEarnings } from "@/lib/data-access/super-admin-finance";
 import { resolveAnalyticsDateRange } from "@/lib/validation/super-admin-analytics";
 
@@ -16,6 +17,7 @@ export default async function MerchantEarningsPage({
 }: {
   searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
 }) {
+  await connection();
   const params = await searchParams;
   const { range, error } = resolveAnalyticsDateRange(params.from, params.to);
   const merchants = await getSuperAdminMerchantEarnings(range);

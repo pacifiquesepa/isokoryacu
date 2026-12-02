@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Bell } from "lucide-react";
 import { requireMerchantPageUser, requireMerchantWorkspacePermission } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
+import MerchantNotificationReadAction from "@/components/merchant/notification-read-action";
 
 export const metadata: Metadata = { title: "Notifications | Merchant portal" };
 const dateFormat = new Intl.DateTimeFormat("en-RW", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
@@ -29,7 +30,11 @@ export default async function MerchantNotificationsPage() {
                 <td>{notification.type}</td>
                 <td>{dateFormat.format(notification.createdAt)}</td>
                 <td><span className={`merchant-status ${notification.readAt ? "is-fulfilled" : "is-pending"}`}>{notification.readAt ? "Read" : "Unread"}</span></td>
-                <td>{notification.linkUrl ? <Link className="merchant-table-action" href={notification.linkUrl}>View</Link> : <span className="merchant-list-note">No link</span>}</td>
+                <td>
+                  {notification.linkUrl && <Link className="merchant-table-action" href={notification.linkUrl}>View</Link>}
+                  {!notification.readAt && <MerchantNotificationReadAction notificationId={notification.id} />}
+                  {!notification.linkUrl && notification.readAt && <span className="merchant-list-note">No link</span>}
+                </td>
               </tr>
             ))}
           </tbody></table></div>

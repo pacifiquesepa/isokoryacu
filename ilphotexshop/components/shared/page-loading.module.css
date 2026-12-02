@@ -1,0 +1,58 @@
+.loading {
+  display: grid;
+  min-height: 50vh;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  color: var(--text-secondary, #62758a);
+  text-align: center;
+}
+
+.fullScreen {
+  min-height: 100vh;
+  background: var(--background, #f5f7fa);
+}
+
+.mark {
+  position: relative;
+  display: grid;
+  width: 120px;
+  height: 120px;
+  place-items: center;
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  border: 4px solid rgb(20 101 184 / 18%);
+  border-top-color: #1465b8;
+  border-right-color: #f5a623;
+  border-radius: 50%;
+  animation: page-loading-spin 950ms linear infinite;
+}
+
+.logo {
+  position: relative;
+  width: 94px;
+  height: auto;
+  object-fit: contain;
+}
+
+.message {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@keyframes page-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring {
+    animation: none;
+  }
+}

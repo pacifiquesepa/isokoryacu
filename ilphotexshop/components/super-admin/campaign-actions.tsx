@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function CampaignActions({
   type,
@@ -15,6 +16,7 @@ export default function CampaignActions({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function cancelCampaign() {
     setBusy(true);
@@ -47,7 +49,6 @@ export default function CampaignActions({
       >
         Cancel
       </button>
-      {error && <span className="super-admin-row-action-error" role="alert">{error}</span>}
     </span>
   );
 }

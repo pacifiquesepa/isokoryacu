@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Eye, ShoppingBag } from "lucide-react";
 import { requireCustomerPageUser } from "@/lib/authorization";
 import { getCustomerOrders } from "@/lib/data-access/orders";
-import { listOrdersQuerySchema } from "@/lib/validation/orders";
+import { listCustomerOrdersQuerySchema } from "@/lib/validation/orders";
 import AnnouncementFeed from "@/components/announcements/announcement-feed";
 
 export const metadata: Metadata = {
@@ -20,14 +20,17 @@ const dateFormat = new Intl.DateTimeFormat("en-RW", {
   timeZone: "UTC",
 });
 const amountFormat = new Intl.NumberFormat("en-RW");
-const statuses = [
-  "pending",
-  "confirmed",
-  "processing",
-  "shipped",
-  "delivered",
-  "fulfilled",
-  "cancelled",
+const statusFilters = [
+  { value: "pending", label: "Pending" },
+  { value: "confirmed", label: "Confirmed" },
+  { value: "processing", label: "Processing" },
+  { value: "shipped", label: "Shipped" },
+  { value: "delivered", label: "Delivered" },
+  { value: "fulfilled", label: "Fulfilled" },
+  { value: "cancelled", label: "Cancelled" },
+  { value: "payment_verification", label: "Payment Verification" },
+  { value: "ready_for_delivery", label: "Ready for Delivery" },
+  { value: "returns", label: "Returns" },
 ] as const;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -52,14 +55,14 @@ async function CustomerOrdersContent({
     requireCustomerPageUser(),
     searchParams,
   ]);
-  const query = listOrdersQuerySchema.safeParse({
+  const query = listCustomerOrdersQuerySchema.safeParse({
     status: typeof params.status === "string" ? params.status : undefined,
     limit: pageSize,
     offset: typeof params.offset === "string" ? params.offset : 0,
   });
   const filters = query.success
     ? query.data
-    : listOrdersQuerySchema.parse({ limit: pageSize, offset: 0 });
+    : listCustomerOrdersQuerySchema.parse({ limit: pageSize, offset: 0 });
   const result = await getCustomerOrders(customer.id, filters);
 
   function pageHref(offset: number, status = filters.status) {
@@ -99,14 +102,14 @@ async function CustomerOrdersContent({
           >
             All orders
           </Link>
-          {statuses.map((status) => (
+          {statusFilters.map(({ value, label }) => (
             <Link
-              aria-current={filters.status === status ? "page" : undefined}
-              className={filters.status === status ? "is-active" : ""}
-              href={pageHref(0, status)}
-              key={status}
+              aria-current={filters.status === value ? "page" : undefined}
+              className={filters.status === value ? "is-active" : ""}
+              href={pageHref(0, value)}
+              key={value}
             >
-              {status[0].toUpperCase() + status.slice(1)}
+              {label}
             </Link>
           ))}
         </nav>
@@ -138,6 +141,28 @@ async function CustomerOrdersContent({
                         <span className={`customer-order-status is-${order.status}`}>
                           {order.status}
                         </span>
+                        {order.paymentProofs.some(
+                          (proof) => proof.status === "pending",
+                        ) && (
+                          <span className="customer-order-activity-status">
+                            Payment verification
+                          </span>
+                        )}
+                        {order.merchantFulfillments.some(
+                          (fulfillment) =>
+                            fulfillment.status === "ready_for_delivery",
+                        ) && (
+                          <span className="customer-order-activity-status">
+                            Ready for delivery
+                          </span>
+                        )}
+                        {order.refunds[0] && (
+                          <span
+                            className={`customer-payment-proof-status is-${order.refunds[0].status}`}
+                          >
+                            Return {order.refunds[0].status}
+                          </span>
+                        )}
                       </td>
                       <td>
                         <Link
@@ -168,9 +193,33 @@ async function CustomerOrdersContent({
                           {dateFormat.format(order.createdAt)}
                         </time>
                       </div>
-                      <span className={`customer-order-status is-${order.status}`}>
-                        {order.status}
-                      </span>
+                      <div className="customer-order-card-statuses">
+                        <span className={`customer-order-status is-${order.status}`}>
+                          {order.status}
+                        </span>
+                        {order.paymentProofs.some(
+                          (proof) => proof.status === "pending",
+                        ) && (
+                          <span className="customer-order-activity-status">
+                            Payment verification
+                          </span>
+                        )}
+                        {order.merchantFulfillments.some(
+                          (fulfillment) =>
+                            fulfillment.status === "ready_for_delivery",
+                        ) && (
+                          <span className="customer-order-activity-status">
+                            Ready for delivery
+                          </span>
+                        )}
+                        {order.refunds[0] && (
+                          <span
+                            className={`customer-payment-proof-status is-${order.refunds[0].status}`}
+                          >
+                            Return {order.refunds[0].status}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div className="customer-order-card-details">
                       <div>
@@ -202,7 +251,7 @@ async function CustomerOrdersContent({
             <strong>No orders found</strong>
             <span>
               {filters.status
-                ? `You do not have any ${filters.status} orders.`
+              ? `You do not have any ${statusFilters.find((filter) => filter.value === filters.status)?.label.toLowerCase() ?? filters.status} orders.`
                 : "Orders you place will appear here."}
             </span>
             {!filters.status && (

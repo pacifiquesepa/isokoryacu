@@ -3,14 +3,15 @@ import Link from "next/link";
 import { connection } from "next/server";
 import {
   ArrowRight,
-  BellRing,
   CheckCircle2,
   Clock3,
   CreditCard,
   Headphones,
+  Heart,
   PackageCheck,
   ShieldCheck,
   ShoppingBag,
+  Wallet,
 } from "lucide-react";
 import CustomerPortalLayout from "@/components/customer/customer-portal-layout";
 import AnnouncementFeed from "@/components/announcements/announcement-feed";
@@ -30,6 +31,10 @@ const dateFormat = new Intl.DateTimeFormat("en-RW", {
 });
 const numberFormat = new Intl.NumberFormat("en-RW");
 const amountFormat = new Intl.NumberFormat("en-RW");
+const compactAmountFormat = new Intl.NumberFormat("en-RW", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
 
 function CustomerOrderActivityChart({
   data,
@@ -138,6 +143,231 @@ function CustomerOrderActivityChart({
   );
 }
 
+function CustomerMonthlySpendingChart({
+  series,
+}: {
+  series: {
+    currency: string;
+    months: { label: string; amount: number }[];
+  }[];
+}) {
+  if (!series.length) {
+    return (
+      <div className="customer-dashboard-chart-empty">
+        Approved receipts and collected cash payments will appear here.
+      </div>
+    );
+  }
+
+  return (
+    <div className="customer-dashboard-spending-series">
+      {series.map((entry) => {
+        const maximum = Math.max(...entry.months.map((month) => month.amount), 0);
+        return (
+          <section
+            aria-label={`Monthly spending in ${entry.currency}`}
+            className="customer-dashboard-spending-currency"
+            key={entry.currency}
+          >
+            <strong>{entry.currency}</strong>
+            <div className="customer-dashboard-spending-bars">
+              {entry.months.map((month) => {
+                const barHeight = maximum
+                  ? (month.amount / maximum) * 100
+                  : 0;
+                const amountLabel = `${amountFormat.format(month.amount)} ${entry.currency}`;
+                return (
+                  <div
+                    aria-label={`${month.label}: ${amountLabel}`}
+                    className="customer-dashboard-spending-column"
+                    key={month.label}
+                    title={`${month.label}: ${amountLabel}`}
+                  >
+                    <strong>
+                      {month.amount > 0
+                        ? compactAmountFormat.format(month.amount)
+                        : "—"}
+                    </strong>
+                    <div
+                      aria-hidden="true"
+                      className="customer-dashboard-spending-track"
+                    >
+                      <span
+                        className={`customer-dashboard-spending-bar${month.amount === 0 ? " is-empty" : ""}`}
+                        style={{ height: `${barHeight}%` }}
+                      />
+                    </div>
+                    <small>{month.label}</small>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function CustomerPaymentOverviewChart({
+  overview,
+}: {
+  overview: {
+    verified: number;
+    pending: number;
+    awaitingPayment: number;
+    rejected: number;
+  };
+}) {
+  const rawSegments = [
+    { key: "verified", label: "Verified", count: overview.verified, color: "#26976b" },
+    { key: "pending", label: "Awaiting review", count: overview.pending, color: "#e5a824" },
+    {
+      key: "awaiting-payment",
+      label: "Awaiting payment",
+      count: overview.awaitingPayment,
+      color: "#4b8bd5",
+    },
+    { key: "rejected", label: "Rejected", count: overview.rejected, color: "#ca5561" },
+  ];
+  const total = rawSegments.reduce((sum, segment) => sum + segment.count, 0);
+
+  if (!total) {
+    return (
+      <div className="customer-dashboard-chart-empty">
+        Payment activity will appear here when you place an order.
+      </div>
+    );
+  }
+
+  const radius = 48;
+  const circumference = 2 * Math.PI * radius;
+  let offset = 0;
+  const segments = rawSegments
+    .filter((segment) => segment.count > 0)
+    .map((segment) => {
+      const length = (segment.count / total) * circumference;
+      const chartSegment = { ...segment, offset, length };
+      offset += length;
+      return chartSegment;
+    });
+
+  return (
+    <div className="customer-dashboard-donut-layout">
+      <div className="customer-dashboard-donut-wrap">
+        <svg
+          aria-label={`${total} payments and unpaid orders by status`}
+          className="customer-dashboard-donut"
+          role="img"
+          viewBox="0 0 120 120"
+        >
+          <circle
+            className="customer-dashboard-donut-track"
+            cx="60"
+            cy="60"
+            r={radius}
+            strokeWidth="11"
+          />
+          {segments.map((segment) => (
+            <circle
+              cx="60"
+              cy="60"
+              fill="none"
+              key={segment.key}
+              r={radius}
+              stroke={segment.color}
+              strokeDasharray={`${segment.length} ${circumference - segment.length}`}
+              strokeDashoffset={-segment.offset}
+              strokeLinecap="butt"
+              strokeWidth="11"
+              transform="rotate(-90 60 60)"
+            >
+              <title>{`${segment.label}: ${segment.count}`}</title>
+            </circle>
+          ))}
+        </svg>
+        <div className="customer-dashboard-donut-center">
+          <strong>{total}</strong>
+          <span>payments</span>
+        </div>
+      </div>
+      <ul className="customer-dashboard-legend">
+        {segments.map((segment) => (
+          <li key={segment.key}>
+            <span
+              aria-hidden="true"
+              style={{ backgroundColor: segment.color }}
+            />
+            <span>{segment.label}</span>
+            <strong>{numberFormat.format(segment.count)}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function CustomerShoppingActivityChart({
+  data,
+}: {
+  data: {
+    label: string;
+    views: number;
+    cartAdds: number;
+  }[];
+}) {
+  const maximum = Math.max(
+    ...data.flatMap((month) => [month.views, month.cartAdds]),
+    0,
+  );
+
+  if (!maximum) {
+    return (
+      <div className="customer-dashboard-chart-empty">
+        Product views and cart additions will appear here as you shop.
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div
+        aria-label="Product views and cart additions by month"
+        className="customer-dashboard-activity-bars"
+        role="img"
+      >
+        {data.map((month) => (
+          <div className="customer-dashboard-activity-month" key={month.label}>
+            <div className="customer-dashboard-activity-measures">
+              <span
+                aria-hidden="true"
+                className="customer-dashboard-activity-bar is-views"
+                style={{
+                  height: `${month.views ? Math.max(3, (month.views / maximum) * 100) : 0}%`,
+                }}
+                title={`${month.views} product views in ${month.label}`}
+              />
+              <span
+                aria-hidden="true"
+                className="customer-dashboard-activity-bar is-cart"
+                style={{
+                  height: `${month.cartAdds ? Math.max(3, (month.cartAdds / maximum) * 100) : 0}%`,
+                }}
+                title={`${month.cartAdds} cart additions in ${month.label}`}
+              />
+            </div>
+            <small>{month.label}</small>
+          </div>
+        ))}
+      </div>
+      <ul aria-hidden="true" className="customer-dashboard-activity-legend">
+        <li><span className="is-views" />Product views</li>
+        <li><span className="is-cart" />Cart additions</li>
+      </ul>
+    </>
+  );
+}
+
 const orderStatusLabels = {
   pending: "Awaiting confirmation",
   confirmed: "Confirmed",
@@ -171,35 +401,68 @@ async function CustomerDashboardContent() {
   const stats = [
     {
       label: "Total orders",
-      value: summary.totalOrders,
+      value: numberFormat.format(summary.totalOrders),
       detail: "Your full order history",
       icon: ShoppingBag,
       tone: "blue",
       href: "/orders",
     },
     {
-      label: "In progress",
-      value: summary.inProgressOrders,
-      detail: "Orders being processed",
+      label: "Pending orders",
+      value: numberFormat.format(summary.pendingOrders),
+      detail: "Waiting for confirmation",
       icon: Clock3,
       tone: "yellow",
       href: "/orders",
     },
     {
+      label: "In progress",
+      value: numberFormat.format(summary.inProgressOrders),
+      detail: "Orders being processed",
+      icon: PackageCheck,
+      tone: "blue",
+      href: "/orders",
+    },
+    {
       label: "Delivered",
-      value: summary.completedOrders,
+      value: numberFormat.format(summary.completedOrders),
       detail: "Delivered or completed",
       icon: CheckCircle2,
       tone: "green",
       href: "/orders",
     },
     {
-      label: "Receipts in review",
-      value: summary.receiptsInReview,
-      detail: "Waiting for payment review",
-      icon: BellRing,
+      label: "Total spent",
+      value:
+        summary.totalSpent
+          .map(
+            (entry) =>
+              `${amountFormat.format(Number(entry.amount))} ${entry.currency}`,
+          )
+          .join(" / ") || "0 RWF",
+      detail: "Verified payments, less refunds",
+      icon: Wallet,
+      tone: "green",
+      href: "/account/payments",
+    },
+    {
+      label: "Pending payments",
+      value: numberFormat.format(
+        summary.paymentOverview.pending +
+          summary.paymentOverview.awaitingPayment,
+      ),
+      detail: "Unpaid orders or receipts in review",
+      icon: CreditCard,
       tone: "red",
-      href: "/account/payments?status=pending",
+      href: "/orders",
+    },
+    {
+      label: "Wishlist items",
+      value: numberFormat.format(summary.wishlistItems),
+      detail: "Published products saved",
+      icon: Heart,
+      tone: "blue",
+      href: "/account/wishlist",
     },
   ];
   const chartMonths = Array.from({ length: 6 }, (_, index) => {
@@ -213,7 +476,32 @@ async function CustomerDashboardContent() {
         month: "short",
         timeZone: "UTC",
       }).format(date),
+      key,
       count: summary.monthlyOrders.find((month) => month.month === key)?.count ?? 0,
+    };
+  });
+  const spendingCurrencies = [
+    ...new Set(summary.monthlySpending.map((month) => month.currency)),
+  ].sort();
+  const spendingSeries = spendingCurrencies.map((currency) => ({
+    currency,
+    months: chartMonths.map((month) => ({
+      label: month.label,
+      amount: Number(
+        summary.monthlySpending.find(
+          (entry) => entry.month === month.key && entry.currency === currency,
+        )?.amount ?? 0,
+      ),
+    })),
+  }));
+  const shoppingActivityMonths = chartMonths.map((month) => {
+    const activity = summary.monthlyShoppingActivity.find(
+      (entry) => entry.month === month.key,
+    );
+    return {
+      label: month.label,
+      views: activity?.views ?? 0,
+      cartAdds: activity?.cartAdds ?? 0,
     };
   });
   const statusTotal = summary.statusBreakdown.reduce(
@@ -279,8 +567,8 @@ async function CustomerDashboardContent() {
         <span aria-hidden="true" className="customer-dashboard-data-dot" />
         Your account overview
         <span>
-          Payment receipts are reviewed manually; check their status in Payment
-          history.
+          Spending is grouped by currency, and cart activity is counted from
+          signed-in sessions.
         </span>
       </div>
 
@@ -300,7 +588,11 @@ async function CustomerDashboardContent() {
               </span>
               <span className="customer-dashboard-stat-copy">
                 <span>{stat.label}</span>
-                <strong>{stat.value.toLocaleString("en-RW")}</strong>
+                <strong
+                  className={stat.label === "Total spent" ? "is-compact" : undefined}
+                >
+                  {stat.value}
+                </strong>
                 <small>{stat.detail}</small>
               </span>
             </Link>
@@ -318,6 +610,20 @@ async function CustomerDashboardContent() {
             <span className="customer-dashboard-chart-period">Last 6 months</span>
           </div>
           <CustomerOrderActivityChart data={chartMonths} />
+        </article>
+
+        <article className="customer-dashboard-section customer-dashboard-chart-card">
+          <div className="customer-dashboard-section-heading">
+            <div>
+              <span className="customer-dashboard-eyebrow">PAYMENT HISTORY</span>
+              <h2>Monthly spending</h2>
+            </div>
+            <span className="customer-dashboard-chart-period">Last 6 months</span>
+          </div>
+          <p className="customer-dashboard-chart-description">
+            Approved receipts and collected cash, shown separately by currency.
+          </p>
+          <CustomerMonthlySpendingChart series={spendingSeries} />
         </article>
 
         <article className="customer-dashboard-section customer-dashboard-chart-card">
@@ -388,6 +694,27 @@ async function CustomerDashboardContent() {
               Place an order to see your order status overview.
             </div>
           )}
+        </article>
+
+        <article className="customer-dashboard-section customer-dashboard-chart-card">
+          <div className="customer-dashboard-section-heading">
+            <div>
+              <span className="customer-dashboard-eyebrow">PAYMENT OVERVIEW</span>
+              <h2>Payment status</h2>
+            </div>
+          </div>
+          <CustomerPaymentOverviewChart overview={summary.paymentOverview} />
+        </article>
+
+        <article className="customer-dashboard-section customer-dashboard-chart-card">
+          <div className="customer-dashboard-section-heading">
+            <div>
+              <span className="customer-dashboard-eyebrow">SHOPPING ACTIVITY</span>
+              <h2>Browsing and cart</h2>
+            </div>
+            <span className="customer-dashboard-chart-period">Last 6 months</span>
+          </div>
+          <CustomerShoppingActivityChart data={shoppingActivityMonths} />
         </article>
       </section>
 

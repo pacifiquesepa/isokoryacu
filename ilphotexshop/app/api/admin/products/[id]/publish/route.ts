@@ -11,6 +11,7 @@ import {
   productIdSchema,
   publishProductSchema,
 } from "@/lib/validation/products";
+import { invalidateSuperAdminRecordLists } from "@/lib/super-admin-cache-tags";
 
 type PublishRouteContext = {
   params: Promise<{ id: string }>;
@@ -42,6 +43,7 @@ export async function PATCH(request: Request, context: PublishRouteContext) {
       return Response.json({ error: "Product not found" }, { status: 404 });
     }
 
+    invalidateSuperAdminRecordLists();
     return Response.json({ id: parsedId.data, ...body.data }, {
       headers: { "Cache-Control": "no-store" },
     });

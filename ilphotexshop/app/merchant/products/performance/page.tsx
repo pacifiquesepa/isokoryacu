@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ChartNoAxesCombined, Package } from "lucide-react";
 import { requireMerchantWorkspacePermission, requireMerchantPageUser } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
+import { getCurrencySystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = {
   title: "Product Performance | Merchant portal",
@@ -14,37 +15,46 @@ export default async function MerchantProductPerformancePage() {
   await requireMerchantWorkspacePermission("analytics.view");
   const merchant = await requireMerchantPageUser();
 
-  const [products, salesRows, viewsRows] = await prisma.$transaction([
-    prisma.product.findMany({
-      where: { ownerId: merchant.id },
-      select: {
-        id: true,
-        name: true,
-        sku: true,
-        price: true,
-        stockQuantity: true,
-        rating: true,
-        reviewCount: true,
-        isPublished: true,
-        isFeatured: true,
-      },
-      orderBy: [{ rating: "desc" }, { createdAt: "desc" }],
-    }),
-    prisma.orderItem.groupBy({
-      by: ["productId"],
-      where: {
-        sellerId: merchant.id,
-        productId: { not: null },
-        order: { status: { in: ["delivered", "fulfilled"] } },
-      },
-      _sum: { quantity: true, merchantLineTotal: true },
-      orderBy: { productId: "desc" },
-    }),
-    prisma.productView.findMany({
-      where: { product: { ownerId: merchant.id } },
-      select: { productId: true },
-    }),
+  const [[products, salesRows, viewsRows], currencySettings] = await Promise.all([
+    prisma.$transaction([
+      prisma.product.findMany({
+        where: { ownerId: merchant.id },
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          price: true,
+          stockQuantity: true,
+          rating: true,
+          reviewCount: true,
+          isPublished: true,
+          isFeatured: true,
+        },
+        orderBy: [{ rating: "desc" }, { createdAt: "desc" }],
+      }),
+      prisma.orderItem.groupBy({
+        by: ["productId"],
+        where: {
+          sellerId: merchant.id,
+          productId: { not: null },
+          order: { status: { in: ["delivered", "fulfilled"] } },
+        },
+        _sum: { quantity: true, merchantLineTotal: true },
+        orderBy: { productId: "desc" },
+      }),
+      prisma.productView.findMany({
+        where: { product: { ownerId: merchant.id } },
+        select: { productId: true },
+      }),
+    ]),
+    getCurrencySystemSettings(),
   ]);
+  const priceFormat = new Intl.NumberFormat("en-RW", {
+    style: "currency",
+    currency: currencySettings.currency,
+    minimumFractionDigits: currencySettings.decimalPlaces,
+    maximumFractionDigits: currencySettings.decimalPlaces,
+  });
 
   const salesMap = new Map(
     salesRows.map((row) => [
@@ -109,7 +119,7 @@ export default async function MerchantProductPerformancePage() {
                     </td>
                     <td>{numberFormat.format(product.views)}</td>
                     <td>{numberFormat.format(product.units)}</td>
-                    <td>{numberFormat.format(product.revenue)} RWF</td>
+                    <td>{priceFormat.format(product.revenue)}</td>
                     <td>{product.conversion.toFixed(2)}%</td>
                     <td>{product.rating.toFixed(1)} ({product.reviewCount})</td>
                     <td>

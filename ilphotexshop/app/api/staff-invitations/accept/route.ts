@@ -53,6 +53,16 @@ export async function POST(request: Request) {
       });
       if (!customRole) throw new Error("The invitation custom role is invalid for this merchant.");
     }
+    const claimed = await transaction.staffInvitation.updateMany({
+      where: {
+        id: invitation.id,
+        tokenHash,
+        status: "pending",
+        expiresAt: { gt: new Date() },
+      },
+      data: { status: "accepted", acceptedAt: new Date() },
+    });
+    if (claimed.count !== 1) return null;
     const created = await transaction.user.create({
       data: {
         name: invitation.name,
@@ -80,14 +90,25 @@ export async function POST(request: Request) {
     }
     await transaction.staffInvitation.update({
       where: { id: invitation.id },
+      data: { acceptedById: created.id },
+    });
+    await transaction.merchantActivityAudit.create({
       data: {
-        status: "accepted",
-        acceptedById: created.id,
-        acceptedAt: new Date(),
+        merchantId: invitation.merchantId,
+        actorId: created.id,
+        entityType: "staff",
+        entityId: invitation.id,
+        entityLabel: invitation.email,
+        action: "staff_invitation_accepted",
+        details: { role: invitation.merchantRole },
       },
     });
     return created;
   });
+
+  if (!user) {
+    return Response.json({ error: "Invitation is invalid or expired" }, { status: 400 });
+  }
 
   return Response.json(
     { id: user.id, email: user.email, role: user.role },

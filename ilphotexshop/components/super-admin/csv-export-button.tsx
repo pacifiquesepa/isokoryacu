@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Download } from "lucide-react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 function csvCell(value: string) {
   const startsWithFormula = /^[\t\r\n ]*[=+\-@]/.test(value);
@@ -19,6 +20,7 @@ export default function SuperAdminCsvExportButton({
   label?: string;
 }) {
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   function handleDownload() {
     try {
@@ -55,7 +57,6 @@ export default function SuperAdminCsvExportButton({
         <Download aria-hidden="true" size={15} />
         {label}
       </button>
-      {error && <span aria-live="polite">{error}</span>}
     </div>
   );
 }

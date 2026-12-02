@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type FinancialChangeRow = {
   id: string;
@@ -24,6 +25,7 @@ function FinancialChangeRowView({ row }: { row: FinancialChangeRow }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function review(action: "approve" | "reject") {
     const form = formRef.current;
@@ -78,7 +80,6 @@ function FinancialChangeRowView({ row }: { row: FinancialChangeRow }) {
             <button className="super-admin-row-action" disabled={busy} onClick={() => void review("reject")} type="button">
               Reject
             </button>
-            {error && <span className="super-admin-row-action-error" role="alert">{error}</span>}
           </form>
         ) : (
           <>

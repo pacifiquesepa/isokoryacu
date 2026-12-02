@@ -19,6 +19,12 @@ The storefront reads only published products from PostgreSQL through the server-
 
 Use `npx prisma migrate deploy` when applying committed migrations in production. The public catalog API does not expose product writes or uploads.
 
+## Install as an app
+
+- The storefront can be installed from the visible **Install app** button in supported browsers. On iPhone or iPad, open the site in Safari, tap Share, then choose **Add to Home Screen**; the button shows these steps when a native install prompt is unavailable.
+- Production must use HTTPS for browser installation and service workers. `localhost` is treated as secure for local development.
+- The service worker supports installation but does not cache pages or API responses, so the app still requires an internet connection and private account data is not stored for offline use.
+
 ## Accounts and access
 
 - `POST /api/auth/register` creates customer accounts; passwords must be at least 12 characters and are hashed with bcrypt before storage.
@@ -33,9 +39,9 @@ Use `npx prisma migrate deploy` when applying committed migrations in production
 
 Generate a secret locally with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` and set the result as `NEXTAUTH_SECRET`.
 
-## Super admin workspace
+## Admin and Super Admin workspaces
 
-- Sign in with a provisioned `super_admin` account and open `/super-admin/dashboard`. The workspace and its data require the `super_admin` role; regular admins are not granted access.
+- Admins and Super Admins can use the shared management dashboard at `/admin/dashboard` and `/super-admin/dashboard`, respectively. Admin accounts retain the `admin` role. System Settings and System Monitoring pages and APIs are Super Admin-only.
 - The responsive, collapsible sidebar follows the dashboard/module hierarchy. User, merchant, product, and order lists support search and pagination; product rows include their catalog image. Records have protected detail pages with PDF export and QR-based sharing. Super admins can publish/hide products and advance orders through the supported status workflow.
 - User lists show account IDs, contact details, roles, and account-access status; their CSV export includes the same fields. The Suspended Users view filters suspended accounts and supports the existing audited merchant reactivation workflow. Product Categories supports adding, renaming, and safely deleting database-backed categories; deletion is blocked while products or subcategories use the category. Product Subcategories supports add, edit, activate/deactivate, and delete, with deletion or parent changes blocked while products are assigned.
 - User records include confirmed role changes for customer, seller, and admin accounts. The Security & Audit section lists role changes and provides protected detail pages with PDF export and QR-based sharing. Super-admin roles cannot be managed through that UI.

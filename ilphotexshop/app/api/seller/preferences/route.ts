@@ -10,13 +10,16 @@ import {
 
 const preferenceSchema = z
   .object({
-    notificationEmail: z.boolean(),
-    notificationInApp: z.boolean(),
-    notificationWhatsapp: z.boolean(),
-    appearance: z.enum(["light", "dark", "system"]),
-    language: z.enum(["en", "fr", "rw"]),
+    notificationEmail: z.boolean().optional(),
+    notificationInApp: z.boolean().optional(),
+    notificationWhatsapp: z.boolean().optional(),
+    appearance: z.enum(["light", "dark", "system"]).optional(),
+    language: z.enum(["en", "fr", "rw"]).optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "At least one preference is required",
+  });
 
 export async function GET() {
   try {
@@ -48,7 +51,7 @@ export async function PUT(request: Request) {
         where: { merchantId: merchant.id },
       });
       const changedFields = Object.keys(body.data).filter(
-        (key) => previous?.[key as keyof typeof body.data] !== body.data[key as keyof typeof body.data],
+        (key) => previous?.[key as keyof typeof previous] !== body.data[key as keyof typeof body.data],
       );
       const updated = await transaction.merchantPreference.upsert({
         where: { merchantId: merchant.id },

@@ -5,6 +5,7 @@ import { setUserManagementState } from "@/lib/data-access/super-admin-user-manag
 import { userIdSchema, userStateActionSchema } from "@/lib/validation/users";
 import { checkUserStateWriteLimit } from "@/lib/rate-limit";
 import { rateLimitResponse } from "@/lib/http/rate-limit-response";
+import { invalidateSuperAdminRecordLists } from "@/lib/super-admin-cache-tags";
 
 export async function PATCH(request: Request) {
   try {
@@ -24,6 +25,7 @@ export async function PATCH(request: Request) {
       body.data.action,
     );
     if (!result) return Response.json({ error: "User not found" }, { status: 404 });
+    invalidateSuperAdminRecordLists();
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return apiErrorResponse(

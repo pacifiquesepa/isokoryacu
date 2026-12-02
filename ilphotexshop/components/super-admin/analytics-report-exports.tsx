@@ -4,6 +4,7 @@ import { zipSync } from "fflate";
 import { jsPDF } from "jspdf";
 import { Download, FileSpreadsheet, FileText } from "lucide-react";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 import type { SuperAdminAnalyticsReport } from "@/lib/data-access/super-admin-analytics";
 
 const xlsxMime =
@@ -383,6 +384,7 @@ export default function SuperAdminAnalyticsReportExports({
 }) {
   const [busy, setBusy] = useState<"pdf" | "excel" | null>(null);
   const [error, setError] = useState("");
+  useToastStatus(error);
   const baseFileName = safeFileName(
     `${report.title}-${report.dateRange.from}-${report.dateRange.to}`,
   );
@@ -440,7 +442,6 @@ export default function SuperAdminAnalyticsReportExports({
           rows={csvRows}
         />
       </div>
-      {error && <span aria-live="polite">{error}</span>}
     </div>
   );
 }

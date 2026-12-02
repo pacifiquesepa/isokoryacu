@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function MerchantDisputeActions({
   disputeId,
@@ -15,6 +16,7 @@ export default function MerchantDisputeActions({
   const [showResolution, setShowResolution] = useState(false);
   const [resolution, setResolution] = useState("");
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function update(action: "review" | "resolve" | "close") {
     setBusy(true);
@@ -109,11 +111,6 @@ export default function MerchantDisputeActions({
       >
         Close
       </button>
-      {error && (
-        <span aria-live="polite" className="merchant-form-error">
-          {error}
-        </span>
-      )}
     </span>
   );
 }

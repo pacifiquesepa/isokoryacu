@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function SupportTicketActions({
   ticketId,
@@ -14,6 +15,7 @@ export default function SupportTicketActions({
   const [busy, setBusy] = useState(false);
   const [assignee, setAssignee] = useState("");
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function update(nextStatus: "open" | "in_progress" | "resolved" | "closed") {
     setBusy(true);
@@ -54,7 +56,6 @@ export default function SupportTicketActions({
       {status === "open" && <button className="super-admin-row-action" disabled={busy} onClick={() => update("in_progress")} type="button">Start</button>}
       {(status === "open" || status === "in_progress") && <button className="super-admin-row-action" disabled={busy} onClick={() => update("resolved")} type="button">Resolve</button>}
       {status !== "closed" && <button className="super-admin-row-action is-muted" disabled={busy} onClick={() => update("closed")} type="button">Close</button>}
-      {error && <span className="super-admin-row-action-error">{error}</span>}
     </span>
   );
 }

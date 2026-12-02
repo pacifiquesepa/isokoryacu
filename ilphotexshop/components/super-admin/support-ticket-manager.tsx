@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function SupportTicketManager() {
   const router = useRouter();
@@ -11,6 +12,7 @@ export default function SupportTicketManager() {
   const [priority, setPriority] = useState("normal");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  useToastStatus(message);
 
   async function createTicket() {
     setBusy(true);
@@ -44,7 +46,6 @@ export default function SupportTicketManager() {
         <label>Category<input maxLength={100} onChange={(event) => setCategory(event.target.value)} value={category} /></label>
         <label>Priority<select onChange={(event) => setPriority(event.target.value)} value={priority}><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></label>
         <button className="super-admin-primary-action" disabled={busy || subject.trim().length < 3 || description.trim().length < 3} onClick={createTicket} type="button">{busy ? "Creating…" : "Create ticket"}</button>
-        {message && <p className="super-admin-row-action-error" role="alert">{message}</p>}
       </div>
     </section>
   );

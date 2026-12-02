@@ -3,6 +3,7 @@ import "server-only";
 import { sendBatch } from "@vercel/queue";
 import { OrderNotificationChannel, OrderNotificationStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { customerWishlistAlertTypes } from "@/lib/customer-wishlist-alerts";
 
 export const ORDER_NOTIFICATION_TOPIC = "order-notifications";
 
@@ -62,6 +63,21 @@ export async function publishPendingOrderEmails(
     take: 100,
   });
   return publishNotifications(notifications, attemptKey);
+}
+
+export async function publishPendingWishlistAlertEmails() {
+  const notifications = await prisma.orderNotification.findMany({
+    where: {
+      orderId: null,
+      eventType: { in: [...customerWishlistAlertTypes] },
+      channel: OrderNotificationChannel.email,
+      status: OrderNotificationStatus.pending,
+    },
+    select: { id: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    take: 100,
+  });
+  return publishNotifications(notifications, "wishlist-alert");
 }
 
 export async function reconcilePendingOrderEmails() {

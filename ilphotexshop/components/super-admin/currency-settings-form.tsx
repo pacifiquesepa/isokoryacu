@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type Currency = "RWF" | "USD" | "EUR";
 export type CurrencySettings = {
@@ -20,6 +21,7 @@ export default function CurrencySettingsForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   const preview = useMemo(() => {
     const amount = (1250000).toFixed(values.decimalPlaces);
@@ -112,9 +114,7 @@ export default function CurrencySettingsForm({
         </fieldset>
       </div>
       <div className="super-admin-theme-preview"><aside /><div><strong>Currency preview</strong><span style={{ fontSize: "22px", fontWeight: 800 }}>{preview}</span></div></div>
-      <div aria-live="polite" className="super-admin-profile-form-footer">
-        {error && <p className="is-error">{error}</p>}
-        {notice && <p className="is-success">{notice}</p>}
+      <div className="super-admin-profile-form-footer">
         <button disabled={busy || values.supportedCurrencies.length === 0} type="submit">{busy ? "Saving…" : "Save currency settings"}</button>
       </div>
     </form>

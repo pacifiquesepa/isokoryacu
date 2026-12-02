@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function OrderNotificationRetryAction({
   id,
@@ -11,6 +12,7 @@ export default function OrderNotificationRetryAction({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function retry() {
     setBusy(true);
@@ -43,7 +45,6 @@ export default function OrderNotificationRetryAction({
       <button disabled={busy} onClick={retry} type="button">
         {busy ? "Retrying…" : "Retry"}
       </button>
-      {error && <span role="alert">{error}</span>}
     </span>
   );
 }

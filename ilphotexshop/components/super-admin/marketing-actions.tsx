@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToast, useToastStatus } from "@/components/shared/toast-provider";
 
 async function postJson(url: string, body: object) {
   const response = await fetch(url, {
@@ -16,11 +17,10 @@ async function postJson(url: string, body: object) {
 export function CouponCreator() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const toast = useToast();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
     const form = new FormData(event.currentTarget);
     try {
       await postJson("/api/super-admin/marketing/coupons", {
@@ -36,11 +36,11 @@ export function CouponCreator() {
         startsAt: new Date(String(form.get("startsAt"))).toISOString(),
         endsAt: new Date(String(form.get("endsAt"))).toISOString(),
       });
-      setMessage("Coupon created.");
+      toast("Coupon created.", "success");
       event.currentTarget.reset();
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Coupon could not be created");
+      toast(error instanceof Error ? error.message : "Coupon could not be created", "error");
     } finally {
       setBusy(false);
     }
@@ -58,7 +58,7 @@ export function CouponCreator() {
       <label>Per-user limit<input name="perUserLimit" min={1} type="number" defaultValue={1} /></label>
       <label>Starts at<input name="startsAt" required type="datetime-local" /></label>
       <label>Ends at<input name="endsAt" required type="datetime-local" /></label>
-      <div className="super-admin-confirm-actions"><button className="super-admin-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Create coupon"}</button>{message && <span className="super-admin-row-action-error">{message}</span>}</div>
+      <div className="super-admin-confirm-actions"><button className="super-admin-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Create coupon"}</button></div>
     </form>
   );
 }
@@ -66,11 +66,10 @@ export function CouponCreator() {
 export function CampaignCreator() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const toast = useToast();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
     const form = new FormData(event.currentTarget);
     try {
       await postJson("/api/super-admin/marketing/campaigns", {
@@ -81,11 +80,11 @@ export function CampaignCreator() {
         startsAt: new Date(String(form.get("startsAt"))).toISOString(),
         endsAt: new Date(String(form.get("endsAt"))).toISOString(),
       });
-      setMessage("Campaign created.");
+      toast("Campaign created.", "success");
       event.currentTarget.reset();
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Campaign could not be created");
+      toast(error instanceof Error ? error.message : "Campaign could not be created", "error");
     } finally {
       setBusy(false);
     }
@@ -98,7 +97,7 @@ export function CampaignCreator() {
       <label>Status<select name="status"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="active">Active</option><option value="paused">Paused</option></select></label>
       <label>Starts at<input name="startsAt" required type="datetime-local" /></label>
       <label>Ends at<input name="endsAt" required type="datetime-local" /></label>
-      <div className="super-admin-confirm-actions"><button className="super-admin-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Create campaign"}</button>{message && <span className="super-admin-row-action-error">{message}</span>}</div>
+      <div className="super-admin-confirm-actions"><button className="super-admin-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Create campaign"}</button></div>
     </form>
   );
 }
@@ -106,11 +105,10 @@ export function CampaignCreator() {
 export function BannerCreator() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const toast = useToast();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
     const form = new FormData(event.currentTarget);
     try {
       await postJson("/api/super-admin/marketing/banners", {
@@ -124,11 +122,11 @@ export function BannerCreator() {
         startsAt: new Date(String(form.get("startsAt"))).toISOString(),
         endsAt: new Date(String(form.get("endsAt"))).toISOString(),
       });
-      setMessage("Banner created.");
+      toast("Banner created.", "success");
       event.currentTarget.reset();
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Banner could not be created");
+      toast(error instanceof Error ? error.message : "Banner could not be created", "error");
     } finally {
       setBusy(false);
     }
@@ -144,7 +142,7 @@ export function BannerCreator() {
       <label>Position<input name="position" min={0} max={100} type="number" defaultValue={0} /></label>
       <label>Starts at<input name="startsAt" required type="datetime-local" /></label>
       <label>Ends at<input name="endsAt" required type="datetime-local" /></label>
-      <div className="super-admin-confirm-actions"><button className="super-admin-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Create banner"}</button>{message && <span className="super-admin-row-action-error">{message}</span>}</div>
+      <div className="super-admin-confirm-actions"><button className="super-admin-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Create banner"}</button></div>
     </form>
   );
 }
@@ -156,11 +154,10 @@ export function FeaturedMerchantManager({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const toast = useToast();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
     const form = new FormData(event.currentTarget);
     try {
       await postJson("/api/super-admin/marketing/featured-merchants", {
@@ -169,10 +166,10 @@ export function FeaturedMerchantManager({
         startsAt: new Date(String(form.get("startsAt"))).toISOString(),
         endsAt: form.get("endsAt") ? new Date(String(form.get("endsAt"))).toISOString() : null,
       });
-      setMessage("Merchant featured.");
+      toast("Merchant featured.", "success");
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Merchant could not be featured");
+      toast(error instanceof Error ? error.message : "Merchant could not be featured", "error");
     } finally {
       setBusy(false);
     }
@@ -183,7 +180,7 @@ export function FeaturedMerchantManager({
       <label>Position<input name="position" type="number" min={0} max={100} defaultValue={0} /></label>
       <label>Starts at<input name="startsAt" required type="datetime-local" /></label>
       <label>Ends at<input name="endsAt" type="datetime-local" /></label>
-      <div className="super-admin-confirm-actions"><button className="super-admin-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Feature merchant"}</button>{message && <span className="super-admin-row-action-error">{message}</span>}</div>
+      <div className="super-admin-confirm-actions"><button className="super-admin-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Feature merchant"}</button></div>
     </form>
   );
 }
@@ -221,6 +218,7 @@ export function MarketingStatusToggle({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
   const nextStatus = status === "active" ? "paused" : "active";
   async function toggle() {
     setBusy(true);
@@ -264,7 +262,6 @@ export function MarketingStatusToggle({
       >
         {busy ? "Saving…" : status === "active" ? "Pause" : "Activate"}
       </button>
-      {error && <small className="super-admin-row-action-error">{error}</small>}
     </span>
   );
 }

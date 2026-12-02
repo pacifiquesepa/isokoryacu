@@ -107,6 +107,7 @@ export function MerchantInventoryStockTable({
               <th scope="col">On hand</th>
               <th scope="col">Alert at</th>
               <th scope="col">Status</th>
+              <th scope="col">Action</th>
               {showAdjustments && <th scope="col">Adjust stock</th>}
             </tr>
           </thead>
@@ -148,6 +149,14 @@ export function MerchantInventoryStockTable({
                           ? "In stock"
                           : "Unpublished"}
                   </span>
+                </td>
+                <td>
+                  <Link
+                    className="merchant-table-action"
+                    href={`/merchant/products/${encodeURIComponent(product.id)}`}
+                  >
+                    View
+                  </Link>
                 </td>
                 {showAdjustments && (
                   <td>
@@ -195,6 +204,12 @@ export function MerchantStockMovementTable({
         value: `${numberFormat.format(movement.quantityBefore)} → ${numberFormat.format(movement.quantityAfter)}`,
       },
       { label: "Reason", value: movement.reason },
+      {
+        label: "Recorded by",
+        value: movement.actor
+          ? `${movement.actor.name} · ${movement.actor.email}`
+          : "System",
+      },
     ],
   }));
 
@@ -214,6 +229,8 @@ export function MerchantStockMovementTable({
               <th scope="col">Change</th>
               <th scope="col">Before → after</th>
               <th scope="col">Reason</th>
+              <th scope="col">Recorded by</th>
+              <th scope="col">Action</th>
             </tr>
           </thead>
           <tbody>
@@ -231,6 +248,28 @@ export function MerchantStockMovementTable({
                   {numberFormat.format(movement.quantityAfter)}
                 </td>
                 <td>{movement.reason}</td>
+                <td>
+                  {movement.actor ? (
+                    <>
+                      <strong>{movement.actor.name}</strong>
+                      <small>{movement.actor.email}</small>
+                    </>
+                  ) : (
+                    "System"
+                  )}
+                </td>
+                <td>
+                  {movement.orderId ? (
+                    <Link
+                      className="merchant-table-action"
+                      href={`/merchant/orders/${encodeURIComponent(movement.orderId)}`}
+                    >
+                      View
+                    </Link>
+                  ) : (
+                    <span className="merchant-list-note">Inventory record</span>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Wrench, ShieldCheck, Cog, Clock3 } from "lucide-react";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getSecuritySystemSettings } from "@/lib/data-access/super-admin-settings";
 import { prisma } from "@/lib/prisma";
 import MaintenanceToolsActions from "@/components/super-admin/maintenance-tools-actions";
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 export default async function MaintenanceToolsPage() {
-  await requireSuperAdminPageUser(
+  await requireSuperAdminOnlyPageUser(
     "/super-admin/monitoring/maintenance-tools",
   );
   const [security, staleSessions, scheduledProducts] = await Promise.all([

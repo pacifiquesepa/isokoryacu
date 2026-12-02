@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export type SecuritySettings = {
   maintenanceMode: boolean;
@@ -19,6 +20,7 @@ export default function SecuritySettingsForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,9 +60,7 @@ export default function SecuritySettingsForm({
         <label>Session lifetime (hours)<input type="number" min={1} max={168} value={values.sessionLifetimeHours} onChange={(event) => setValues((current) => ({ ...current, sessionLifetimeHours: Number(event.target.value) }))} /></label>
         <label>Login attempts before lockout<input type="number" min={3} max={20} value={values.loginMaxAttempts} onChange={(event) => setValues((current) => ({ ...current, loginMaxAttempts: Number(event.target.value) }))} /></label>
       </div>
-      <div aria-live="polite" className="super-admin-profile-form-footer">
-        {error && <p className="is-error">{error}</p>}
-        {notice && <p className="is-success">{notice}</p>}
+      <div className="super-admin-profile-form-footer">
         <button disabled={busy} type="submit">{busy ? "Saving…" : "Save security settings"}</button>
       </div>
     </form>

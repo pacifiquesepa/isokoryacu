@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { BadgeCheck, Clock3, Mail, MapPin, Phone, Store } from "lucide-react";
 import RequestProductQuote from "@/components/marketplace/request-product-quote";
+import MerchantPromotionShowcase from "@/components/marketplace/merchant-promotion-showcase";
 import { getPublicMerchantShopBySlug } from "@/lib/data-access/merchant-shop";
 
 export const metadata: Metadata = {
@@ -116,8 +117,13 @@ async function PublicShopContent({
         </div>
       </section>
 
+      <MerchantPromotionShowcase
+        banners={shop.banners}
+        campaigns={shop.campaigns}
+      />
+
       <div className="public-shop-content">
-        <section className="public-shop-products">
+        <section className="public-shop-products" id="products">
           <div className="public-shop-section-heading">
             <div>
               <h2>Products</h2>

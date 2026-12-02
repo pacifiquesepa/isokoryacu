@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToast } from "@/components/shared/toast-provider";
 
 export function AddMerchantStaff({
   merchants,
@@ -19,12 +20,11 @@ export function AddMerchantStaff({
   const [canManageStaff, setCanManageStaff] = useState(false);
   const [canManageFinancialProfile, setCanManageFinancialProfile] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const toast = useToast();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
     try {
       const response = await fetch("/api/super-admin/merchants/staff", {
         method: "POST",
@@ -41,12 +41,12 @@ export function AddMerchantStaff({
       });
       const body = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) throw new Error(body?.error || "Staff could not be added");
-      setMessage("Merchant staff updated.");
+      toast("Merchant staff updated.", "success");
       setMerchantId("");
       setUserId("");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Staff could not be added");
+      toast(caught instanceof Error ? caught.message : "Staff could not be added", "error");
     } finally {
       setBusy(false);
     }
@@ -71,7 +71,7 @@ export function AddMerchantStaff({
         <label><input checked={canManageStaff} onChange={(event) => setCanManageStaff(event.target.checked)} type="checkbox" /> Staff</label>
         <label><input checked={canManageFinancialProfile} onChange={(event) => setCanManageFinancialProfile(event.target.checked)} type="checkbox" /> Financial profile</label>
       </fieldset>
-      <div className="super-admin-confirm-actions"><button className="super-admin-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Add staff"}</button>{message && <span className="super-admin-row-action-error">{message}</span>}</div>
+      <div className="super-admin-confirm-actions"><button className="super-admin-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Add staff"}</button></div>
     </form>
   );
 }
@@ -120,12 +120,11 @@ export function AddMerchantFinancialProfile({
   const [mobileMoneyNumber, setMobileMoneyNumber] = useState("");
   const [currency, setCurrency] = useState("RWF");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const toast = useToast();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
     try {
       const response = await fetch("/api/super-admin/merchants/financial-profiles", {
         method: "POST",
@@ -142,7 +141,7 @@ export function AddMerchantFinancialProfile({
       });
       const body = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) throw new Error(body?.error || "Financial profile could not be saved");
-      setMessage("Financial profile saved.");
+      toast("Financial profile saved.", "success");
       setMerchantId("");
       setAccountName("");
       setBankName("");
@@ -151,7 +150,7 @@ export function AddMerchantFinancialProfile({
       setMobileMoneyNumber("");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Financial profile could not be saved");
+      toast(caught instanceof Error ? caught.message : "Financial profile could not be saved", "error");
     } finally {
       setBusy(false);
     }
@@ -166,7 +165,7 @@ export function AddMerchantFinancialProfile({
       <label>Mobile money provider<input maxLength={100} value={mobileMoneyProvider} onChange={(event) => setMobileMoneyProvider(event.target.value)} /></label>
       <label>Mobile money number<input maxLength={32} value={mobileMoneyNumber} onChange={(event) => setMobileMoneyNumber(event.target.value)} /></label>
       <label>Currency<input required maxLength={3} minLength={3} value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} /></label>
-      <div className="super-admin-confirm-actions"><button className="super-admin-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Save profile"}</button>{message && <span className="super-admin-row-action-error">{message}</span>}</div>
+      <div className="super-admin-confirm-actions"><button className="super-admin-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Save profile"}</button></div>
     </form>
   );
 }

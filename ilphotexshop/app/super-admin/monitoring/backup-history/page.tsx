@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { History } from "lucide-react";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = {
@@ -31,7 +31,7 @@ function formatBytes(bytes: bigint | null) {
 }
 
 export default async function BackupHistoryPage() {
-  await requireSuperAdminPageUser(
+  await requireSuperAdminOnlyPageUser(
     "/super-admin/monitoring/backup-history",
   );
   const runs = await prisma.databaseBackupRun.findMany({

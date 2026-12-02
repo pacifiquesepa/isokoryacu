@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { ArrowLeft, Eye, Percent } from "lucide-react";
 import { getSuperAdminPlatformCommissions } from "@/lib/data-access/super-admin-finance";
 import { resolveAnalyticsDateRange } from "@/lib/validation/super-admin-analytics";
@@ -21,6 +22,7 @@ export default async function PlatformCommissionsPage({
 }: {
   searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
 }) {
+  await connection();
   const params = await searchParams;
   const { range, error } = resolveAnalyticsDateRange(params.from, params.to);
   const report = await getSuperAdminPlatformCommissions(range);

@@ -43,7 +43,7 @@ async function SuperAdminProfileContent() {
         <div>
           <div className="super-admin-breadcrumb">Profile &amp; Account / My Profile</div>
           <h1>My Profile</h1>
-          <p>Manage the personal details for your Super Admin account.</p>
+          <p>Manage the personal details for your administrator account.</p>
         </div>
       </div>
 
@@ -54,7 +54,10 @@ async function SuperAdminProfileContent() {
           </div>
           <div>
             <h2>{profile.name}</h2>
-            <span><ShieldCheck aria-hidden="true" size={15} /> Super Administrator</span>
+            <span>
+              <ShieldCheck aria-hidden="true" size={15} />
+              {profile.role === "admin" ? "Administrator" : "Super Administrator"}
+            </span>
           </div>
         </div>
         <dl className="super-admin-profile-details">

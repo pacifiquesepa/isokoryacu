@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export type NotificationPreferences = {
   notificationEmail: boolean;
@@ -17,6 +18,7 @@ export default function NotificationPreferencesForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -87,9 +89,7 @@ export default function NotificationPreferencesForm({
           Security alerts by email
         </label>
       </div>
-      <div aria-live="polite" className="super-admin-profile-form-footer">
-        {error && <p className="is-error">{error}</p>}
-        {notice && <p className="is-success">{notice}</p>}
+      <div className="super-admin-profile-form-footer">
         <button disabled={busy} type="submit">
           {busy ? "Saving…" : "Save preferences"}
         </button>

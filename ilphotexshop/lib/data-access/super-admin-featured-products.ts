@@ -24,7 +24,14 @@ export async function getSuperAdminFeaturedProducts(
         }
       : {}),
   };
-  const [products, total, publishedCount, featuredCount] =
+  const [
+    products,
+    total,
+    publishedCount,
+    featuredCount,
+    featuredRequests,
+    pendingRequestCount,
+  ] =
     await prisma.$transaction([
       prisma.product.findMany({
         where,
@@ -49,6 +56,26 @@ export async function getSuperAdminFeaturedProducts(
       prisma.product.count({
         where: { isPublished: true, isFeatured: true },
       }),
+      prisma.featuredProductRequest.findMany({
+        where: { status: "pending" },
+        include: {
+          product: {
+            select: {
+              id: true,
+              name: true,
+              image: true,
+              seller: true,
+              stockQuantity: true,
+              isPublished: true,
+              isFeatured: true,
+            },
+          },
+          merchant: { select: { id: true, name: true, email: true } },
+        },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: 100,
+      }),
+      prisma.featuredProductRequest.count({ where: { status: "pending" } }),
     ]);
 
   return {
@@ -58,5 +85,7 @@ export async function getSuperAdminFeaturedProducts(
     pageSize,
     publishedCount,
     featuredCount,
+    featuredRequests,
+    pendingRequestCount,
   };
 }

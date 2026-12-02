@@ -7,7 +7,7 @@ import { requireSuperAdminPageUser } from "@/lib/authorization";
 import "./super-admin.css";
 
 export const metadata: Metadata = {
-  title: "Super Admin | ILPhotoX Shop",
+  title: "Administration | ILPhotoX Shop",
   robots: { index: false, follow: false },
 };
 
@@ -32,9 +32,17 @@ async function AuthenticatedSuperAdminLayout({
   const user = await requireSuperAdminPageUser();
 
   return (
-    <SuperAdminAppShell userEmail={user.email} userName={user.name}>
-      <AnnouncementFeed userId={user.id} />
-      {children}
+    <SuperAdminAppShell
+      userEmail={user.email}
+      userName={user.name}
+      userRole={user.role}
+    >
+      <Suspense fallback={null}>
+        <AnnouncementFeed userId={user.id} />
+      </Suspense>
+      <Suspense fallback={<div className="super-admin-loading">Loading page…</div>}>
+        {children}
+      </Suspense>
     </SuperAdminAppShell>
   );
 }

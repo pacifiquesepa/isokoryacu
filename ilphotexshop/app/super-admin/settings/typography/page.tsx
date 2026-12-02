@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Type } from "lucide-react";
 import TypographySettingsForm from "@/components/super-admin/typography-settings-form";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getTypographySystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = {
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function TypographySettingsPage() {
-  await requireSuperAdminPageUser("/super-admin/settings/typography");
+  await requireSuperAdminOnlyPageUser("/super-admin/settings/typography");
   const settings = await getTypographySystemSettings();
   return (
     <div className="super-admin-records-page">

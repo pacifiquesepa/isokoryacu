@@ -3,6 +3,7 @@ import "server-only";
 import { OrderNotificationChannel, OrderNotificationStatus } from "@prisma/client";
 import { SMTPClient } from "emailjs";
 import { prisma } from "@/lib/prisma";
+import { customerWishlistAlertTypes } from "@/lib/customer-wishlist-alerts";
 
 const staleProcessingAfterMs = 10 * 60 * 1000;
 const maxDeliveryAttempts = 5;
@@ -48,26 +49,50 @@ async function getSmtpConfiguration() {
   return { host, port, secure, user, password, from };
 }
 
-function getOrderUrl(orderId: string) {
+function getApplicationBaseUrl() {
   const configuredUrl =
     process.env.NEXTAUTH_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL;
   if (!configuredUrl) {
     throw new ProviderConfigurationError("Production site URL is not configured");
   }
-  const baseUrl = configuredUrl.startsWith("http")
+  return configuredUrl.startsWith("http")
     ? configuredUrl
     : `https://${configuredUrl}`;
-  return new URL(`/orders/${encodeURIComponent(orderId)}`, baseUrl).toString();
+}
+
+function getNotificationUrl(notification: {
+  orderId: string | null;
+  recipientType: "customer" | "merchant";
+  eventType: string;
+}) {
+  const baseUrl = getApplicationBaseUrl();
+  if (notification.orderId) {
+    const path =
+      notification.recipientType === "merchant" ? "/merchant/orders" : "/orders";
+    return new URL(
+      `${path}/${encodeURIComponent(notification.orderId)}`,
+      baseUrl,
+    ).toString();
+  }
+  if (
+    notification.recipientType === "customer" &&
+    customerWishlistAlertTypes.some((type) => type === notification.eventType)
+  ) {
+    return new URL("/account/wishlist", baseUrl).toString();
+  }
+  throw new ProviderConfigurationError("Notification destination is unavailable");
 }
 
 async function sendOrderEmail(notification: {
-  orderId: string;
+  orderId: string | null;
+  recipientType: "customer" | "merchant";
+  eventType: string;
   recipient: string | null;
   title: string;
   body: string;
 }) {
   if (!notification.recipient) {
-    throw new ProviderConfigurationError("Customer email address is not available");
+    throw new ProviderConfigurationError("Recipient email address is not available");
   }
   const config = await getSmtpConfiguration();
   const client = new SMTPClient({
@@ -84,7 +109,7 @@ async function sendOrderEmail(notification: {
       from: config.from,
       to: notification.recipient,
       subject: notification.title,
-      text: `${notification.body}\n\n${getOrderUrl(notification.orderId)}`,
+      text: `${notification.body}\n\n${getNotificationUrl(notification)}`,
     });
   } finally {
     client.smtp.close();
@@ -100,8 +125,10 @@ export async function processOrderEmailNotification(
     select: {
       id: true,
       orderId: true,
+      recipientType: true,
       channel: true,
       status: true,
+      eventType: true,
       processingAt: true,
       recipient: true,
       title: true,
@@ -161,10 +188,7 @@ export async function processOrderEmailNotification(
   }
 
   try {
-    if (!notification.orderId) {
-      throw new ProviderConfigurationError("Order is no longer available");
-    }
-    await sendOrderEmail({ ...notification, orderId: notification.orderId });
+    await sendOrderEmail(notification);
     await prisma.orderNotification.updateMany({
       where: {
         id: notification.id,

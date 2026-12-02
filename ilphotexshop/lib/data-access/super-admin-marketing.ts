@@ -412,13 +412,24 @@ export async function getActiveStorefrontMarketing() {
   return { banners, merchants: merchants.map((entry) => ({ id: entry.merchant.id, name: entry.merchant.name, position: entry.position })) };
 }
 
-export async function recordCampaignEvent(campaignId: string, type: "view" | "click" | "conversion", userId?: string, orderId?: string, amount?: number, currency?: string) {
-  const campaign = await prisma.marketingCampaign.findUnique({ where: { id: campaignId }, select: { id: true, status: true, startsAt: true, endsAt: true } });
-  if (!campaign || campaign.status !== "active") return null;
+export async function recordCampaignEvent(
+  campaignId: string,
+  type: "view" | "click",
+) {
   const now = new Date();
-  if (now < campaign.startsAt || now > campaign.endsAt) return null;
+  const campaign = await prisma.marketingCampaign.findFirst({
+    where: {
+      id: campaignId,
+      merchantId: { not: null },
+      status: "active",
+      startsAt: { lte: now },
+      endsAt: { gte: now },
+    },
+    select: { id: true },
+  });
+  if (!campaign) return null;
   return prisma.marketingCampaignEvent.create({
-    data: { campaignId, type, userId: userId || null, orderId: orderId || null, amount: amount || null, currency: currency || null },
+    data: { campaignId, type },
   });
 }
 

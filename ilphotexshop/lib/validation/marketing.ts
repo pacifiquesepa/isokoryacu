@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+export const campaignActivityEventSchema = z
+  .object({
+    type: z.enum(["view", "click"]),
+  })
+  .strict();
+
 export const couponSchema = z
   .object({
     code: z.string().trim().min(3).max(64).regex(/^[A-Z0-9_-]+$/),
@@ -39,6 +45,16 @@ export const campaignSchema = z
       context.addIssue({ code: "custom", message: "End time must follow start time", path: ["endsAt"] });
     }
   });
+
+export const featuredProductRequestSchema = z.object({
+  productId: z.string().trim().min(1).max(100),
+  reason: z.string().trim().max(1000).optional(),
+}).strict();
+
+export const featuredProductRequestReviewSchema = z.object({
+  status: z.enum(["approved", "rejected"]),
+  reviewNote: z.string().trim().max(1000).optional(),
+}).strict();
 
 export const featuredMerchantSchema = z
   .object({

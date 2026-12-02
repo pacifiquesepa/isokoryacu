@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { authorizationErrorResponse, requireUserRole } from "@/lib/authorization";
+import { authorizationErrorResponse, requireSuperAdminOnlyUser } from "@/lib/authorization";
 import { apiErrorResponse } from "@/lib/http/api-error-response";
 import { parseJsonRequest } from "@/lib/http/parse-json-request";
 import {
@@ -21,7 +21,7 @@ const maintenanceActionSchema = z
 
 export async function POST(request: Request) {
   try {
-    const admin = await requireUserRole("super_admin");
+    const admin = await requireSuperAdminOnlyUser();
     const body = await parseJsonRequest(request, maintenanceActionSchema);
     if (!body.success) return body.response;
 

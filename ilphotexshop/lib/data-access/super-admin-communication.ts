@@ -9,6 +9,10 @@ import {
   SupportTicketStatus,
 } from "@prisma/client";
 import { requireSuperAdminPageUser } from "@/lib/authorization";
+import {
+  isAnotherConversationParticipantOnline,
+  touchConversationPresence,
+} from "@/lib/data-access/conversation-presence";
 import { prisma } from "@/lib/prisma";
 import { userIdSchema } from "@/lib/validation/users";
 
@@ -47,12 +51,13 @@ export async function getSupportTickets(query = "") {
   const rows = await prisma.supportTicket.findMany({
     where: query
       ? {
+          recipientRole: "super_admin",
           OR: [
             { subject: { contains: query, mode: "insensitive" } },
             { description: { contains: query, mode: "insensitive" } },
           ],
         }
-      : {},
+      : { recipientRole: "super_admin" },
     include: { _count: { select: { messages: true } } },
     orderBy: [{ status: "asc" }, { priority: "desc" }, { createdAt: "desc" }],
     take: 100,
@@ -86,7 +91,7 @@ export async function getSupportTickets(query = "") {
 export async function getSupportTicketDetails(ticketId: string) {
   await requireSuperAdminPageUser("/super-admin/communication/support-tickets");
   const ticket = await prisma.supportTicket.findUnique({
-    where: { id: ticketId },
+    where: { id: ticketId, recipientRole: "super_admin" },
     include: {
       messages: {
         orderBy: { createdAt: "asc" },
@@ -129,7 +134,7 @@ export async function addSupportTicketMessage(
 ) {
   await requireSuperAdminPageUser("/super-admin/communication/support-tickets");
   const ticket = await prisma.supportTicket.findUnique({
-    where: { id: ticketId },
+    where: { id: ticketId, recipientRole: "super_admin" },
     select: { id: true, status: true },
   });
   if (!ticket || ticket.status === "closed") return null;
@@ -155,7 +160,7 @@ export async function createSupportTicket(
 export async function createPublicSupportTicket(
   requesterId: string | null,
   input: {
-    name: string;
+    name?: string;
     email?: string;
     phone?: string;
     category: string;
@@ -170,7 +175,7 @@ export async function createPublicSupportTicket(
       category: input.category,
       priority: "normal",
       requesterId,
-      guestName: input.name,
+      guestName: input.name || null,
       guestEmail: input.email || null,
       guestPhone: input.phone || null,
     },
@@ -183,6 +188,9 @@ export async function createCommunicationConversation(
     subject: string;
     type: ConversationType;
     participantIds: string[];
+    productId?: string;
+    orderId?: string;
+    initialMessage?: string;
   },
 ) {
   const participantIds = [...new Set([senderId, ...input.participantIds])];
@@ -191,11 +199,13 @@ export async function createCommunicationConversation(
       subject: input.subject,
       type: input.type,
       participantIds,
+      productId: input.productId,
+      orderId: input.orderId,
       lastMessageAt: new Date(),
       messages: {
         create: {
           senderId,
-          body: input.subject,
+          body: input.initialMessage ?? input.subject,
         },
       },
     },
@@ -291,6 +301,7 @@ export async function getSuperAdminConversationUpdates(conversationId: string) {
     select: { id: true, status: true },
   });
   if (!conversation) return null;
+  await touchConversationPresence(conversation.id, admin.id, admin.id);
   await prisma.communicationMessage.updateMany({
     where: {
       conversationId,
@@ -333,6 +344,10 @@ export async function getSuperAdminConversationUpdates(conversationId: string) {
       senderName: senderNames.get(message.senderId) ?? null,
     })),
     isOtherParticipantTyping: typing > 0,
+    isOtherParticipantOnline: await isAnotherConversationParticipantOnline(
+      conversation.id,
+      [admin.id],
+    ),
     isOpen: conversation.status === ConversationStatus.open,
   };
 }
@@ -416,7 +431,7 @@ export async function updateSupportTicket(
 ) {
   const now = new Date();
   const result = await prisma.supportTicket.updateMany({
-    where: { id },
+    where: { id, recipientRole: "super_admin" },
     data: {
       status: input.status,
       assignedToId: input.assignedToId,

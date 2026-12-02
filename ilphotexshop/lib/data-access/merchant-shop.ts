@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import {
   MerchantKycAuditAction,
   MerchantKycStatus,
+  MarketingBannerPlacement,
   Prisma,
   ProductModerationStatus,
   UserRole,
@@ -465,6 +466,7 @@ export async function getMerchantShopMediaBySlug(
 }
 
 export async function getPublicMerchantShopBySlug(slug: string) {
+  const now = new Date();
   const shop = await prisma.merchantShop.findFirst({
     where: {
       slug,
@@ -524,6 +526,39 @@ export async function getPublicMerchantShopBySlug(slug: string) {
               stockQuantity: true,
             },
           },
+          merchantCampaigns: {
+            where: {
+              status: "active",
+              startsAt: { lte: now },
+              endsAt: { gte: now },
+            },
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              kind: true,
+            },
+            orderBy: [{ startsAt: "desc" }, { createdAt: "desc" }],
+            take: 8,
+          },
+          merchantBanners: {
+            where: {
+              placement: "homepage",
+              status: "active",
+              startsAt: { lte: now },
+              endsAt: { gte: now },
+            },
+            select: {
+              id: true,
+              title: true,
+              subtitle: true,
+              imageUrl: true,
+              hrefUrl: true,
+              position: true,
+            },
+            orderBy: [{ position: "asc" }, { createdAt: "desc" }],
+            take: 5,
+          },
         },
       },
     },
@@ -556,5 +591,42 @@ export async function getPublicMerchantShopBySlug(slug: string) {
       shop.merchant.merchantKyc?.status,
     ),
     products: shop.merchant.products,
+    campaigns: shop.merchant.merchantCampaigns,
+    banners: shop.merchant.merchantBanners,
   };
+}
+
+export async function getActiveStorefrontBanners(
+  placement: MarketingBannerPlacement,
+) {
+  const now = new Date();
+  return prisma.homepageBanner.findMany({
+    where: {
+      placement,
+      status: "active",
+      startsAt: { lte: now },
+      endsAt: { gte: now },
+      OR: [
+        { merchantId: null },
+        {
+          merchant: {
+            role: UserRole.seller,
+            isActive: true,
+            isSuspended: false,
+            isAnonymized: false,
+          },
+        },
+      ],
+    },
+    select: {
+      id: true,
+      title: true,
+      subtitle: true,
+      imageUrl: true,
+      hrefUrl: true,
+      position: true,
+    },
+    orderBy: [{ position: "asc" }, { createdAt: "desc" }],
+    take: 8,
+  });
 }

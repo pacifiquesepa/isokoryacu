@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type ProductCategoryRow = {
   slug: string;
@@ -27,6 +28,7 @@ export default function ProductCategoryManager({
   const [busy, setBusy] = useState(false);
   const [busySlug, setBusySlug] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  useToastStatus(message);
 
   function resetForm() {
     setEditingSlug(null);
@@ -169,7 +171,6 @@ export default function ProductCategoryManager({
                 Cancel
               </button>
             )}
-            {message && <span className="super-admin-row-action-error" role="alert">{message}</span>}
           </div>
         </form>
       </section>

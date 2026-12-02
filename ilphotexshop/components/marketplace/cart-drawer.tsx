@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
+import type { MouseEvent } from "react";
 import type { Product } from "@/data/products";
+import { useToastStatus } from "@/components/shared/toast-provider";
 import {
   formatMoney,
   translate,
@@ -20,9 +22,13 @@ type CartDrawerProps = {
   items: CartItem[];
   cartAdjusted: boolean;
   cartStorageFailed: boolean;
+  showAccountCart?: boolean;
   onClose: () => void;
   onChangeQuantity: (productId: string, change: number) => void;
   onRemove: (productId: string) => void;
+  onSaveForLater?: (productId: string) => void;
+  onCheckout?: (event: MouseEvent<HTMLAnchorElement>) => void;
+  onOpenFullCart?: (event: MouseEvent<HTMLAnchorElement>) => void;
 };
 
 export default function CartDrawer({
@@ -30,15 +36,27 @@ export default function CartDrawer({
   items,
   cartAdjusted,
   cartStorageFailed,
+  showAccountCart = false,
   onClose,
   onChangeQuantity,
   onRemove,
+  onSaveForLater,
+  onCheckout,
+  onOpenFullCart,
 }: CartDrawerProps) {
   const subtotal = items.reduce(
     (total, item) => total + item.product.price * item.quantity,
     0,
   );
   const t = (key: Parameters<typeof translate>[1]) => translate(language, key);
+  useToastStatus(
+    [
+      cartAdjusted ? t("cartStorageWarning") : "",
+      cartStorageFailed ? t("cartStorageUnavailable") : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
 
   return (
     <div className="drawer-layer">
@@ -68,13 +86,6 @@ export default function CartDrawer({
             <X size={20} />
           </button>
         </div>
-
-        {(cartAdjusted || cartStorageFailed) && (
-          <div className="cart-notice" role="status">
-            {cartAdjusted && <p>{t("cartStorageWarning")}</p>}
-            {cartStorageFailed && <p>{t("cartStorageUnavailable")}</p>}
-          </div>
-        )}
 
         {items.length === 0 ? (
           <div className="cart-empty">
@@ -153,6 +164,15 @@ export default function CartDrawer({
                     >
                       <Trash2 size={17} />
                     </button>
+                    {onSaveForLater && (
+                      <button
+                        className="save-for-later-button"
+                        type="button"
+                        onClick={() => onSaveForLater(product.id)}
+                      >
+                        Save for later
+                      </button>
+                    )}
                   </article>
                 );
               })}
@@ -166,10 +186,25 @@ export default function CartDrawer({
               <Link
                 className="button button-primary checkout-button"
                 href="/checkout"
-                onClick={onClose}
+                onClick={(event) => {
+                  if (onCheckout) onCheckout(event);
+                  else onClose();
+                }}
               >
                 {t("continueCheckout")}
               </Link>
+              {showAccountCart && (
+                <Link
+                  className="cart-full-page-link"
+                  href="/account/cart"
+                  onClick={(event) => {
+                    if (onOpenFullCart) onOpenFullCart(event);
+                    else onClose();
+                  }}
+                >
+                  View full cart
+                </Link>
+              )}
             </div>
           </>
         )}

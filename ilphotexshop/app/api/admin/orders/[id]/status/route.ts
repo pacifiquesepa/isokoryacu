@@ -7,12 +7,16 @@ import { requireUserRole } from "@/lib/authorization";
 import { apiErrorResponse } from "@/lib/http/api-error-response";
 import { parseJsonRequest } from "@/lib/http/parse-json-request";
 import { rateLimitResponse } from "@/lib/http/rate-limit-response";
-import { dispatchOrderNotificationsSafely } from "@/lib/notifications/order-notification-delivery";
+import {
+  dispatchCustomerWishlistAlertEmailsSafely,
+  dispatchOrderNotificationsSafely,
+} from "@/lib/notifications/order-notification-delivery";
 import { checkAdminOrderWriteLimit } from "@/lib/rate-limit";
 import {
   orderIdSchema,
   updateOrderStatusSchema,
 } from "@/lib/validation/orders";
+import { invalidateSuperAdminRecordLists } from "@/lib/super-admin-cache-tags";
 
 type AdminOrderStatusRouteContext = {
   params: Promise<{ id: string }>;
@@ -42,10 +46,14 @@ export async function PATCH(
       admin.id,
     );
     if (!order) return Response.json({ error: "Order not found" }, { status: 404 });
+    invalidateSuperAdminRecordLists();
     const notificationDelivery = await dispatchOrderNotificationsSafely(
       order.id,
       body.data.status,
     );
+    if (body.data.status === "cancelled") {
+      await dispatchCustomerWishlistAlertEmailsSafely();
+    }
 
     return Response.json({ ...order, notificationDelivery }, {
       headers: { "Cache-Control": "no-store" },

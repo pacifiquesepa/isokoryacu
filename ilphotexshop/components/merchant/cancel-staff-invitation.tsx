@@ -2,11 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function CancelStaffInvitation({ id }: { id: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function cancel() {
     setBusy(true);
@@ -33,7 +35,6 @@ export default function CancelStaffInvitation({ id }: { id: string }) {
       <button className="merchant-table-action is-danger" disabled={busy} onClick={cancel} type="button">
         {busy ? "Cancelling…" : "Cancel"}
       </button>
-      {error && <span className="merchant-form-error" role="alert">{error}</span>}
     </>
   );
 }

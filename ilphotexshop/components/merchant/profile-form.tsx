@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type ProfileFormProps = {
   name: string;
@@ -21,6 +22,7 @@ export default function MerchantProfileForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -91,22 +93,12 @@ export default function MerchantProfileForm({
             id="merchant-profile-phone"
             maxLength={32}
             name="phone"
-            pattern="^\+?[0-9][0-9 ()-]*$"
+            pattern="^\+?[0-9][0-9 \(\)\-]*$"
             type="tel"
           />
         </div>
       </div>
       <div className="merchant-form-footer">
-        {error && (
-          <p aria-live="polite" className="merchant-form-error">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p aria-live="polite" className="merchant-form-success">
-            {notice}
-          </p>
-        )}
         <button
           className="merchant-primary-action"
           disabled={busy}

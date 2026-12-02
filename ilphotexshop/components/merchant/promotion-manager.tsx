@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToast } from "@/components/shared/toast-provider";
 
 async function postJson(url: string, body: object, method = "POST") {
   const response = await fetch(url, {
@@ -25,13 +26,12 @@ function StatusToggle({
   status: string;
 }) {
   const router = useRouter();
+  const notify = useToast();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const nextStatus = status === "active" ? "paused" : "active";
 
   async function toggle() {
     setBusy(true);
-    setError("");
     try {
       await postJson(
         `/api/seller/marketing/${kind === "coupon" ? "coupons" : kind === "campaign" ? "campaigns" : "banners"}`,
@@ -40,7 +40,7 @@ function StatusToggle({
       );
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Status could not be updated.");
+      notify(caught instanceof Error ? caught.message : "Status could not be updated.", "error");
     } finally {
       setBusy(false);
     }
@@ -51,20 +51,18 @@ function StatusToggle({
       <button className="merchant-table-action" disabled={busy} onClick={toggle} type="button">
         {busy ? "Saving…" : status === "active" ? "Pause" : "Activate"}
       </button>
-      {error && <span className="merchant-form-error">{error}</span>}
     </span>
   );
 }
 
 export function MerchantCouponManager() {
   const router = useRouter();
+  const notify = useToast();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
     const form = new FormData(event.currentTarget);
     try {
       await postJson("/api/seller/marketing/coupons", {
@@ -81,10 +79,10 @@ export function MerchantCouponManager() {
         endsAt: new Date(String(form.get("endsAt"))).toISOString(),
       });
       event.currentTarget.reset();
-      setMessage("Coupon created.");
+      notify("Coupon created.", "success");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Coupon could not be created.");
+      notify(caught instanceof Error ? caught.message : "Coupon could not be created.", "error");
     } finally {
       setBusy(false);
     }
@@ -105,7 +103,6 @@ export function MerchantCouponManager() {
       <label><span>Ends at</span><input name="endsAt" required type="datetime-local" /></label>
       <div className="merchant-form-actions">
         <button className="merchant-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Create coupon"}</button>
-        {message && <span className="merchant-form-success">{message}</span>}
       </div>
     </form>
   );
@@ -113,12 +110,11 @@ export function MerchantCouponManager() {
 
 export function MerchantCampaignManager() {
   const router = useRouter();
+  const notify = useToast();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
     const form = new FormData(event.currentTarget);
     try {
       await postJson("/api/seller/marketing/campaigns", {
@@ -130,10 +126,10 @@ export function MerchantCampaignManager() {
         endsAt: new Date(String(form.get("endsAt"))).toISOString(),
       });
       event.currentTarget.reset();
-      setMessage("Campaign created.");
+      notify("Campaign created.", "success");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Campaign could not be created.");
+      notify(caught instanceof Error ? caught.message : "Campaign could not be created.", "error");
     } finally {
       setBusy(false);
     }
@@ -146,19 +142,18 @@ export function MerchantCampaignManager() {
       <label><span>Status</span><select name="status"><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="active">Active</option><option value="paused">Paused</option></select></label>
       <label><span>Starts at</span><input name="startsAt" required type="datetime-local" /></label>
       <label><span>Ends at</span><input name="endsAt" required type="datetime-local" /></label>
-      <div className="merchant-form-actions"><button className="merchant-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Create campaign"}</button>{message && <span className="merchant-form-success">{message}</span>}</div>
+      <div className="merchant-form-actions"><button className="merchant-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Create campaign"}</button></div>
     </form>
   );
 }
 
 export function MerchantBannerManager() {
   const router = useRouter();
+  const notify = useToast();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
     const form = new FormData(event.currentTarget);
     try {
       await postJson("/api/seller/marketing/banners", {
@@ -173,10 +168,10 @@ export function MerchantBannerManager() {
         endsAt: new Date(String(form.get("endsAt"))).toISOString(),
       });
       event.currentTarget.reset();
-      setMessage("Banner created.");
+      notify("Banner created.", "success");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Banner could not be created.");
+      notify(caught instanceof Error ? caught.message : "Banner could not be created.", "error");
     } finally {
       setBusy(false);
     }
@@ -192,7 +187,7 @@ export function MerchantBannerManager() {
       <label><span>Position</span><input name="position" min={0} max={100} type="number" defaultValue={0} /></label>
       <label><span>Starts at</span><input name="startsAt" required type="datetime-local" /></label>
       <label><span>Ends at</span><input name="endsAt" required type="datetime-local" /></label>
-      <div className="merchant-form-actions"><button className="merchant-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Create banner"}</button>{message && <span className="merchant-form-success">{message}</span>}</div>
+      <div className="merchant-form-actions"><button className="merchant-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Create banner"}</button></div>
     </form>
   );
 }
@@ -203,12 +198,11 @@ export function MerchantProductDiscountManager({
   products: { id: string; name: string; price: number; previousPrice: number | null }[];
 }) {
   const router = useRouter();
+  const notify = useToast();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
     const form = new FormData(event.currentTarget);
     try {
       await postJson(
@@ -217,10 +211,10 @@ export function MerchantProductDiscountManager({
         "PATCH",
       );
       event.currentTarget.reset();
-      setMessage("Product discount updated.");
+      notify("Product discount updated.", "success");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Discount could not be updated.");
+      notify(caught instanceof Error ? caught.message : "Discount could not be updated.", "error");
     } finally {
       setBusy(false);
     }
@@ -241,7 +235,6 @@ export function MerchantProductDiscountManager({
       <label><span>Sale price</span><input name="salePrice" min={1} type="number" placeholder="Leave blank to remove discount" /></label>
       <div className="merchant-form-actions">
         <button className="merchant-primary-action" disabled={busy} type="submit">{busy ? "Saving…" : "Update discount"}</button>
-        {message && <span className="merchant-form-success">{message}</span>}
       </div>
     </form>
   );

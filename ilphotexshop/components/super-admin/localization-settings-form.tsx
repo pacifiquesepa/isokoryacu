@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type Locale = "en" | "fr" | "rw";
 export type LocalizationSettings = {
@@ -25,6 +26,7 @@ export default function LocalizationSettingsForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   useEffect(() => {
     document.documentElement.lang = values.defaultLocale;
@@ -137,9 +139,7 @@ export default function LocalizationSettingsForm({
           Show language selector
         </label>
       </div>
-      <div aria-live="polite" className="super-admin-profile-form-footer">
-        {error && <p className="is-error">{error}</p>}
-        {notice && <p className="is-success">{notice}</p>}
+      <div className="super-admin-profile-form-footer">
         <button disabled={busy || values.supportedLocales.length === 0} type="submit">
           {busy ? "Saving…" : "Save localization settings"}
         </button>

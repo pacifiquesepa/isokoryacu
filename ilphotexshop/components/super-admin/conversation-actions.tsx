@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function ConversationActions({
   conversationId,
@@ -13,6 +14,7 @@ export default function ConversationActions({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function changeState(action: "close" | "reopen") {
     setBusy(true);
@@ -61,7 +63,6 @@ export default function ConversationActions({
           Reopen conversation
         </button>
       )}
-      {error && <p className="super-admin-row-action-error" role="alert">{error}</p>}
     </div>
   );
 }

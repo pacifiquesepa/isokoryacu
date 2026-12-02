@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type Destination = {
   type: "bank" | "mobile_money";
@@ -27,6 +28,7 @@ export default function MerchantFinanceActions({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function submit(
     event: FormEvent<HTMLFormElement>,
@@ -130,8 +132,6 @@ export default function MerchantFinanceActions({
             </div>
           </form>
         )}
-        {error && <p className="merchant-form-error" role="alert">{error}</p>}
-        {notice && <p className="merchant-form-success" role="status">{notice}</p>}
       </section>
       )}
 
@@ -162,6 +162,7 @@ export default function MerchantFinanceActions({
                 (form) => ({
                   accountName: String(form.get("accountName") ?? ""),
                   bankName: String(form.get("bankName") ?? ""),
+                  bankBranch: String(form.get("bankBranch") ?? ""),
                   bankAccountNumber: String(form.get("bankAccountNumber") ?? ""),
                   mobileMoneyProvider: String(form.get("mobileMoneyProvider") ?? ""),
                   mobileMoneyNumber: String(form.get("mobileMoneyNumber") ?? ""),
@@ -179,6 +180,10 @@ export default function MerchantFinanceActions({
             <label>
               Bank name (optional)
               <input maxLength={160} name="bankName" />
+            </label>
+            <label>
+              Bank branch (optional)
+              <input maxLength={160} name="bankBranch" />
             </label>
             <label>
               Bank account number
@@ -230,8 +235,6 @@ export default function MerchantFinanceActions({
             </div>
           </form>
         )}
-        {error && <p className="merchant-form-error" role="alert">{error}</p>}
-        {notice && <p className="merchant-form-success" role="status">{notice}</p>}
       </section>
       )}
     </div>

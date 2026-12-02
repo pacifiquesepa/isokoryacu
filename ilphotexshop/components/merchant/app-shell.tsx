@@ -6,19 +6,41 @@ import { signOut } from "next-auth/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowUpRight,
+  Bell,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   LogOut,
   Menu,
+  MessageCircle,
   PackagePlus,
   Search,
   Store,
   X,
 } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import type { MerchantStaffRole } from "@prisma/client";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { merchantNavSections } from "@/components/merchant/navigation";
 import type { MerchantPermission } from "@/lib/merchant-permissions";
+
+function subscribeToHashChange(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+
+function getHashSnapshot() {
+  return window.location.hash;
+}
+
+function getServerHashSnapshot() {
+  return "";
+}
 
 type MerchantAppShellProps = {
   children: ReactNode;
@@ -26,7 +48,7 @@ type MerchantAppShellProps = {
   userEmail: string;
   permissions?: {
     isOwner: boolean;
-    role: "owner" | "manager" | "operations" | "support" | "finance";
+    role: MerchantStaffRole;
     canManageProducts: boolean;
     canManageOrders: boolean;
     canManageStaff: boolean;
@@ -35,11 +57,25 @@ type MerchantAppShellProps = {
   } | null;
 };
 
-function isActiveHref(pathname: string, href: string, query: string) {
-  const [targetPath, targetQuery] = href.split("?");
+function isActiveHref(pathname: string, href: string, query: string, hash: string) {
+  const [pathAndQuery, targetHash] = href.split("#");
+  const [targetPath, targetQuery] = pathAndQuery.split("?");
   if (targetPath !== pathname) return false;
-  if (!targetQuery) return pathname === "/merchant/dashboard" || !query;
-  return new URLSearchParams(targetQuery).get("status") === query;
+  if (targetHash) return `#${targetHash}` === hash;
+  const currentParams = new URLSearchParams(query);
+  if (targetQuery) {
+    const targetParams = new URLSearchParams(targetQuery);
+    return [...targetParams].every(
+      ([key, value]) => currentParams.get(key) === value,
+    );
+  }
+  return (
+    !currentParams.has("status") &&
+    !currentParams.has("segment") &&
+    !currentParams.has("type") &&
+    !currentParams.has("recipient") &&
+    !hash
+  );
 }
 
 export default function MerchantAppShell({
@@ -53,9 +89,56 @@ export default function MerchantAppShell({
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [openSection, setOpenSection] = useState("overview");
+  const [expandedSection, setExpandedSection] = useState<{
+    pathname: string;
+    sectionId: string;
+  } | null>(null);
   const [productSearch, setProductSearch] = useState(searchParams.get("q") ?? "");
-  const query = searchParams.get("status") ?? "";
+  const canManageSettings =
+    permissions?.permissions.includes("settings.manage") ?? false;
+  const hash = useSyncExternalStore(
+    subscribeToHashChange,
+    getHashSnapshot,
+    getServerHashSnapshot,
+  );
+  const query = searchParams.toString();
+  useEffect(() => {
+    if (!canManageSettings) return;
+    let active = true;
+    let updatedLocally = false;
+    const handlePreferenceUpdate = () => {
+      updatedLocally = true;
+    };
+    window.addEventListener("merchant-preferences-updated", handlePreferenceUpdate);
+    fetch("/api/seller/preferences", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Merchant preferences could not be loaded.");
+        const data: unknown = await response.json();
+        if (
+          !data ||
+          typeof data !== "object" ||
+          !("appearance" in data) ||
+          !("language" in data) ||
+          !["light", "dark", "system"].includes(String(data.appearance)) ||
+          !["en", "fr", "rw"].includes(String(data.language))
+        ) {
+          throw new Error("Merchant preferences have an invalid format.");
+        }
+        if (!active || updatedLocally) return;
+        document
+          .querySelector<HTMLElement>(".merchant-app")
+          ?.setAttribute("data-appearance", String(data.appearance));
+        document.documentElement.dataset.merchantLanguage = String(data.language);
+        document.documentElement.lang = String(data.language);
+      })
+      .catch((error: unknown) => {
+        console.error("Could not apply merchant preferences", error);
+      });
+    return () => {
+      active = false;
+      window.removeEventListener("merchant-preferences-updated", handlePreferenceUpdate);
+    };
+  }, [canManageSettings]);
   const currentSection =
     pathname.startsWith("/merchant/finance")
       ? "finance"
@@ -90,6 +173,24 @@ export default function MerchantAppShell({
                 : pathname.startsWith("/merchant/help")
               ? "help"
               : "overview";
+  const openSection =
+    expandedSection?.pathname === pathname
+      ? expandedSection.sectionId
+      : null;
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [mobileOpen]);
+
   const initials =
     userName
       .split(/\s+/)
@@ -115,6 +216,8 @@ export default function MerchantAppShell({
       <header className="merchant-topbar">
         <button
           aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+          aria-controls="merchant-sidebar"
+          aria-expanded={mobileOpen}
           className="merchant-mobile-toggle"
           onClick={() => setMobileOpen((open) => !open)}
           type="button"
@@ -141,12 +244,36 @@ export default function MerchantAppShell({
           )}
         </form>}
         <div className="merchant-topbar-actions">
+          {(!permissions || permissions.isOwner || permissions.permissions.includes("messages.view") || permissions.permissions.includes("support.manage")) && (
+            <Link
+              aria-label="Messages"
+              className="merchant-topbar-shortcut"
+              href="/merchant/messages"
+            >
+              <MessageCircle aria-hidden="true" size={18} />
+              <span>Messages</span>
+            </Link>
+          )}
+          {(!permissions || permissions.isOwner || permissions.permissions.includes("messages.view")) && (
+            <Link
+              aria-label="Notifications"
+              className="merchant-topbar-shortcut"
+              href="/merchant/notifications"
+            >
+              <Bell aria-hidden="true" size={18} />
+              <span>Notifications</span>
+            </Link>
+          )}
           <Link className="merchant-store-link" href="/">
             <Store size={16} />
             Storefront
             <ArrowUpRight size={14} />
           </Link>
-          {(!permissions || permissions.isOwner || permissions.permissions.includes("products.manage")) && <Link className="merchant-new-product" href="/merchant/products/new">
+          {(!permissions || permissions.isOwner || permissions.permissions.includes("products.manage")) && <Link
+            aria-label="Add product"
+            className="merchant-new-product"
+            href="/merchant/products/new"
+          >
             <PackagePlus size={16} />
             <span>Add product</span>
           </Link>}
@@ -161,7 +288,11 @@ export default function MerchantAppShell({
       />
 
       <div className="merchant-workspace">
-        <aside aria-label="Merchant navigation" className="merchant-sidebar">
+        <aside
+          aria-label="Merchant navigation"
+          className="merchant-sidebar"
+          id="merchant-sidebar"
+        >
           <div className="merchant-brand">
             <Link aria-label="ILPhotoX Shop merchant dashboard" href="/merchant/dashboard">
               <Image
@@ -208,17 +339,29 @@ export default function MerchantAppShell({
               .map((section) => {
               const Icon = section.icon;
               const active = currentSection === section.id;
-              const expanded = active || openSection === section.id;
+              const expanded = openSection === null
+                ? active
+                : openSection === section.id;
               return (
                 <div className="merchant-nav-group" key={section.id}>
                   <button
-                    aria-expanded={expanded}
+                    aria-controls={`merchant-subnav-${section.id}`}
+                    aria-expanded={!collapsed && expanded}
+                    aria-label={collapsed ? section.label : undefined}
                     className={`merchant-nav-item${active ? " is-active" : ""}`}
                     onClick={() => {
-                      if (collapsed) setCollapsed(false);
-                      setOpenSection((current) =>
-                        current === section.id ? "" : section.id,
-                      );
+                      if (collapsed) {
+                        setCollapsed(false);
+                        setExpandedSection({ pathname, sectionId: section.id });
+                      } else {
+                        const isExpanded = openSection === null
+                            ? active
+                            : openSection === section.id;
+                        setExpandedSection({
+                          pathname,
+                          sectionId: isExpanded ? "" : section.id,
+                        });
+                      }
                     }}
                     title={collapsed ? section.label : undefined}
                     type="button"
@@ -231,20 +374,21 @@ export default function MerchantAppShell({
                       size={15}
                     />
                   </button>
-                  {expanded && (
-                    <div className="merchant-subnav">
+                  {expanded && !collapsed && (
+                    <div className="merchant-subnav" id={`merchant-subnav-${section.id}`}>
                       {section.visibleItems.map((item) => {
                         const selected = isActiveHref(
                           pathname,
                           item.href,
                           query,
+                          hash,
                         );
                         return (
                           <Link
                             aria-current={selected ? "page" : undefined}
                             className={`merchant-subnav-link${selected ? " is-active" : ""}`}
                             href={item.href}
-                            key={item.href}
+                            key={`${section.id}:${item.href}:${item.label}`}
                             onClick={() => setMobileOpen(false)}
                           >
                             {item.label}

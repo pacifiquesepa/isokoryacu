@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { BadgeDollarSign } from "lucide-react";
 import CurrencySettingsForm from "@/components/super-admin/currency-settings-form";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getCurrencySystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = {
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function CurrencySettingsPage() {
-  await requireSuperAdminPageUser("/super-admin/settings/currency");
+  await requireSuperAdminOnlyPageUser("/super-admin/settings/currency");
   const settings = await getCurrencySystemSettings();
   return (
     <div className="super-admin-records-page">

@@ -23,7 +23,20 @@ const fixedProduct = {
 };
 
 test("accepts a fixed-price product without a range", () => {
-  assert.equal(createProductSchema.safeParse(fixedProduct).success, true);
+  const result = createProductSchema.safeParse(fixedProduct);
+  assert.equal(result.success, true);
+  if (result.success) assert.equal(result.data.condition, "new");
+});
+
+test("accepts used products with delivery information", () => {
+  assert.equal(
+    createProductSchema.safeParse({
+      ...fixedProduct,
+      condition: "used",
+      deliveryInformation: "Pickup available in Kigali.",
+    }).success,
+    true,
+  );
 });
 
 test("accepts quote-only products with a valid complete range and base price", () => {

@@ -1,8 +1,12 @@
 import "server-only";
 
-import { Prisma, UserRole } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import type { User } from "@prisma/client";
-import { AuthorizationDeniedError, requireSuperAdminPageUser } from "@/lib/authorization";
+import {
+  AuthorizationDeniedError,
+  hasAdminConsoleAccess,
+  requireSuperAdminPageUser,
+} from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 
 type SuperAdminActor = Pick<User, "id" | "role">;
@@ -12,6 +16,7 @@ export async function getSuperAdminProfile() {
   return prisma.user.findUnique({
     where: { id: actor.id },
     select: {
+      role: true,
       name: true,
       email: true,
       phone: true,
@@ -24,7 +29,7 @@ export async function updateSuperAdminProfile(
   actor: SuperAdminActor,
   input: { name: string; phone: string | null },
 ) {
-  if (actor.role !== UserRole.super_admin) {
+  if (!hasAdminConsoleAccess(actor.role)) {
     throw new AuthorizationDeniedError();
   }
 
@@ -35,7 +40,7 @@ export async function updateSuperAdminProfile(
           "phone" = ${input.phone},
           "updatedAt" = CURRENT_TIMESTAMP
       WHERE "id" = ${actor.id}
-        AND "role" = ${UserRole.super_admin}::"UserRole"
+        AND "role" = ${actor.role}::"UserRole"
         AND "isSuspended" = false
         AND "isAnonymized" = false
     `,
@@ -49,7 +54,7 @@ export async function updateSuperAdminProfile(
 }
 
 export async function getSuperAdminPasswordHash(actor: SuperAdminActor) {
-  if (actor.role !== UserRole.super_admin) {
+  if (!hasAdminConsoleAccess(actor.role)) {
     throw new AuthorizationDeniedError();
   }
 
@@ -58,7 +63,7 @@ export async function getSuperAdminPasswordHash(actor: SuperAdminActor) {
       SELECT "passwordHash"
       FROM "User"
       WHERE "id" = ${actor.id}
-        AND "role" = ${UserRole.super_admin}::"UserRole"
+        AND "role" = ${actor.role}::"UserRole"
         AND "isSuspended" = false
         AND "isAnonymized" = false
       LIMIT 1
@@ -72,7 +77,7 @@ export async function updateSuperAdminPassword(
   currentPasswordHash: string,
   nextPasswordHash: string,
 ) {
-  if (actor.role !== UserRole.super_admin) {
+  if (!hasAdminConsoleAccess(actor.role)) {
     throw new AuthorizationDeniedError();
   }
 
@@ -82,7 +87,7 @@ export async function updateSuperAdminPassword(
       SET "passwordHash" = ${nextPasswordHash},
           "updatedAt" = CURRENT_TIMESTAMP
       WHERE "id" = ${actor.id}
-        AND "role" = ${UserRole.super_admin}::"UserRole"
+        AND "role" = ${actor.role}::"UserRole"
         AND "passwordHash" = ${currentPasswordHash}
         AND "isSuspended" = false
         AND "isAnonymized" = false

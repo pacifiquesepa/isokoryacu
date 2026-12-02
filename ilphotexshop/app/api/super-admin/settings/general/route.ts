@@ -1,4 +1,4 @@
-import { requireUserRole } from "@/lib/authorization";
+import { requireSuperAdminOnlyUser } from "@/lib/authorization";
 import { apiErrorResponse } from "@/lib/http/api-error-response";
 import { parseJsonRequest } from "@/lib/http/parse-json-request";
 import { authorizationErrorResponse } from "@/lib/authorization";
@@ -9,7 +9,7 @@ import { generalSystemSettingsSchema } from "@/lib/validation/system-settings";
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireUserRole("super_admin");
+    const admin = await requireSuperAdminOnlyUser();
     const limit = await checkSuperAdminProfileMutationLimit(admin.id);
     if (!limit.allowed) {
       return rateLimitResponse(limit, "general system settings update");

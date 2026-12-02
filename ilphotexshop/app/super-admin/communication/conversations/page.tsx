@@ -1,4 +1,4 @@
-import { MessageSquare } from "lucide-react";
+import { Eye, MessageSquare } from "lucide-react";
 import Link from "next/link";
 import ConversationManager from "@/components/super-admin/conversation-manager";
 import { getCommunicationConversations } from "@/lib/data-access/super-admin-communication";
@@ -34,7 +34,7 @@ function ConversationsList({ conversations }: { conversations: Awaited<ReturnTyp
                   <td>{conversation.status}</td>
                   <td>{conversation._count.messages}</td>
                   <td>
-                    <Link className="super-admin-view-action" href={`/super-admin/communication/conversations/${encodeURIComponent(conversation.id)}`}>Open</Link>
+                    <Link aria-label={`View conversation ${conversation.subject}`} className="super-admin-view-action" href={`/super-admin/communication/conversations/${encodeURIComponent(conversation.id)}`}><Eye aria-hidden="true" size={15} /> View</Link>
                   </td>
                 </tr>
               ))}

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function SuperAdminPaymentAccountForm({
   type,
@@ -12,6 +13,7 @@ export default function SuperAdminPaymentAccountForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
   const [password, setPassword] = useState("");
   const [authenticatorCode, setAuthenticatorCode] = useState("");
 
@@ -148,10 +150,6 @@ export default function SuperAdminPaymentAccountForm({
         </div>
       </div>
       <div className="super-admin-profile-form-footer">
-        <div aria-live="polite">
-          {error && <p className="is-error">{error}</p>}
-          {notice && <p className="is-success">{notice}</p>}
-        </div>
         <button className="super-admin-primary-action" disabled={busy} type="submit">
           {busy ? "Saving…" : "Add payment account"}
         </button>

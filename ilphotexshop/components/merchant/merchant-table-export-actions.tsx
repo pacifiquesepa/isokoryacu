@@ -4,6 +4,8 @@ import Image from "next/image";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
+import { useToast } from "@/components/shared/toast-provider";
+import { getSafePageShareUrl } from "@/lib/safe-page-share-url";
 
 export type MerchantTableExportRecord = {
   title: string;
@@ -35,7 +37,7 @@ async function createTablePdf(
   title: string,
   records: MerchantTableExportRecord[],
 ) {
-  const shareUrl = window.location.href;
+  const shareUrl = getSafePageShareUrl(window.location.href);
   const [qrImage, logoResponse] = await Promise.all([
     QRCode.toDataURL(shareUrl, {
       errorCorrectionLevel: "M",
@@ -159,12 +161,12 @@ export default function MerchantTableExportActions({
   records: MerchantTableExportRecord[];
 }) {
   const [qrImage, setQrImage] = useState("");
-  const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const notify = useToast();
 
   useEffect(() => {
     let active = true;
-    QRCode.toDataURL(window.location.href, {
+    QRCode.toDataURL(getSafePageShareUrl(window.location.href), {
       errorCorrectionLevel: "M",
       margin: 1,
       width: 180,
@@ -175,24 +177,23 @@ export default function MerchantTableExportActions({
       })
       .catch((error: unknown) => {
         console.error("Could not create merchant table QR code", error);
-        if (active) setMessage("The table QR code could not be created.");
+        if (active) notify("The table QR code could not be created.", "error");
       });
 
     return () => {
       active = false;
     };
-  }, [records, title]);
+  }, [notify, records, title]);
 
   async function handleDownload() {
     setBusy(true);
-    setMessage("");
     try {
       const { pdf, fileName } = await createTablePdf(title, records);
       pdf.save(fileName);
-      setMessage("PDF downloaded.");
+      notify("PDF downloaded.", "success");
     } catch (error) {
       console.error("Could not export merchant table as PDF", error);
-      setMessage("PDF could not be created. Please try again.");
+      notify("PDF could not be created. Please try again.", "error");
     } finally {
       setBusy(false);
     }
@@ -200,7 +201,6 @@ export default function MerchantTableExportActions({
 
   async function handleShare() {
     setBusy(true);
-    setMessage("");
     try {
       const { pdf, fileName } = await createTablePdf(title, records);
       const file = new File([pdf.output("blob")], fileName, {
@@ -213,27 +213,27 @@ export default function MerchantTableExportActions({
           title,
           text: "ILPhotoX Shop merchant records",
         });
-        setMessage("PDF shared.");
+        notify("PDF shared.", "success");
       } else if (navigator.share) {
         pdf.save(fileName);
         await navigator.share({
           title,
           text: "ILPhotoX Shop merchant records",
-          url: window.location.href,
+          url: getSafePageShareUrl(window.location.href),
         });
-        setMessage("PDF downloaded and table link shared.");
+        notify("PDF downloaded and table link shared.", "success");
       } else if (navigator.clipboard) {
         pdf.save(fileName);
-        await navigator.clipboard.writeText(window.location.href);
-        setMessage("PDF downloaded; table link copied.");
+        await navigator.clipboard.writeText(getSafePageShareUrl(window.location.href));
+        notify("PDF downloaded; table link copied.", "success");
       } else {
         pdf.save(fileName);
-        setMessage("PDF downloaded. Sharing is not available in this browser.");
+        notify("PDF downloaded, but sharing is not available in this browser.", "error");
       }
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       console.error("Could not share merchant table", error);
-      setMessage("Table could not be shared. Please try again.");
+      notify("Table could not be shared. Please try again.", "error");
     } finally {
       setBusy(false);
     }
@@ -259,9 +259,6 @@ export default function MerchantTableExportActions({
           Share PDF
         </button>
       </div>
-      <p aria-live="polite" className="merchant-table-export-message">
-        {message}
-      </p>
       <div className="merchant-table-export-qr">
         <div>
           <strong>Share this table</strong>

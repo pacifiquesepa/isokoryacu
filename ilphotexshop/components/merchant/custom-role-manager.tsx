@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 import {
   MERCHANT_PERMISSIONS,
   MERCHANT_PERMISSION_LABELS,
@@ -25,6 +26,7 @@ export default function MerchantCustomRoleManager({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function saveRole(event: FormEvent<HTMLFormElement>, roleId?: string) {
     event.preventDefault();
@@ -108,7 +110,7 @@ export default function MerchantCustomRoleManager({
           <p>Build shop-specific roles with only the permissions each teammate needs.</p>
         </div>
       </div>
-      <form className="merchant-form-grid" onSubmit={(event) => saveRole(event)}>
+      <form className="merchant-form-grid merchant-staff-form" onSubmit={(event) => saveRole(event)}>
         <label>
           New role name
           <input maxLength={80} minLength={2} name="name" required />
@@ -120,7 +122,7 @@ export default function MerchantCustomRoleManager({
       </form>
       {roles.map((role) => (
         <form
-          className="merchant-form-grid merchant-dashboard-section"
+          className="merchant-form-grid merchant-staff-form merchant-dashboard-section"
           key={role.id}
           onSubmit={(event) => saveRole(event, role.id)}
         >
@@ -147,8 +149,6 @@ export default function MerchantCustomRoleManager({
           </div>
         </form>
       ))}
-      {error && <p className="merchant-form-error" role="alert">{error}</p>}
-      {notice && <p className="merchant-form-success" role="status">{notice}</p>}
     </section>
   );
 }

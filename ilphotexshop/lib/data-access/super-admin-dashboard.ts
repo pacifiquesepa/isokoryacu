@@ -86,7 +86,7 @@ async function getDashboardSummary(
     dailyUserRegistrations,
     pendingKycRows,
     pendingPaymentProofs,
-  ] = await prisma.$transaction([
+  ] = await Promise.all([
     prisma.user.count(),
     prisma.user.count({ where: { role: "seller" } }),
     prisma.user.count({ where: { role: "customer" } }),
@@ -178,7 +178,7 @@ export async function getSuperAdminDashboardData() {
 
   const [summary, recentData] = await Promise.all([
     getDashboardSummary(firstDay, today),
-    prisma.$transaction([
+    Promise.all([
       prisma.order.findMany({
         select: {
           id: true,

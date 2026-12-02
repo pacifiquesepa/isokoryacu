@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { ArrowLeft, Eye, ReceiptText } from "lucide-react";
+import SuperAdminAnalyticsReportExports from "@/components/super-admin/analytics-report-exports";
+import type { SuperAdminAnalyticsReport } from "@/lib/data-access/super-admin-analytics";
 import { getSuperAdminTaxReport } from "@/lib/data-access/super-admin-finance";
 import { resolveAnalyticsDateRange } from "@/lib/validation/super-admin-analytics";
 
@@ -21,10 +24,50 @@ export default async function TaxReportsPage({
 }: {
   searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
 }) {
+  await connection();
   const params = await searchParams;
   const { range, error } = resolveAnalyticsDateRange(params.from, params.to);
   const report = await getSuperAdminTaxReport(range);
-  const totalTax = report.totals.reduce((sum, entry) => sum + entry.taxAmount, 0);
+  const rangeLabel = `${dateFormat.format(range.start)} – ${dateFormat.format(
+    new Date(range.endExclusive.getTime() - 1),
+  )}`;
+  const exportReport: SuperAdminAnalyticsReport = {
+    title: "Captured Tax Report",
+    description: `Tax amounts recorded on orders for ${rangeLabel}.`,
+    notice:
+      "Tax totals are grouped by currency and cover all matching orders. Order details are limited to the most recent 1,000 rows.",
+    rangeLabel,
+    dateRange: {
+      from: range.from,
+      to: range.to,
+      max: range.max,
+    },
+    metrics: [
+      {
+        label: "Orders with captured tax",
+        value: report.totalOrders,
+        detail: "All matching orders in the selected period",
+        tone: "blue",
+        href: "/super-admin/finance/tax-reports",
+      },
+      ...report.totals.map((entry) => ({
+        label: `Captured tax · ${entry.currency}`,
+        value: entry.taxAmount,
+        detail: `${numberFormat.format(entry.orders)} orders · ${numberFormat.format(entry.taxableSubtotal)} taxable subtotal`,
+        tone: "green" as const,
+        href: "/super-admin/finance/tax-reports",
+      })),
+    ],
+    columns: ["Order", "Date · status", "Tax rate · subtotal", "Tax captured"],
+    rows: report.rows.map((order) => ({
+      id: order.id,
+      label: `#${order.id.slice(-8).toUpperCase()}`,
+      detail: `${dateFormat.format(order.createdAt)} · ${order.status}`,
+      indicator: `${(order.taxRateBasisPoints / 100).toFixed(2)}% · ${numberFormat.format(order.subtotal)} ${order.currency}`,
+      metric: `${numberFormat.format(order.taxAmount)} ${order.currency}`,
+      href: `/super-admin/records/orders/${encodeURIComponent(order.id)}`,
+    })),
+  };
 
   return (
     <div className="super-admin-analytics-page">
@@ -68,25 +111,31 @@ export default async function TaxReportsPage({
       <section aria-label="Tax summary" className="super-admin-records-summary">
         <article className="super-admin-summary-card">
           <span>Orders with captured tax</span>
-          <strong>{numberFormat.format(report.rows.length)}</strong>
+          <strong>{numberFormat.format(report.totalOrders)}</strong>
         </article>
         {report.totals.map((entry) => (
           <article className="super-admin-summary-card is-approved" key={entry.currency}>
-            <span>Captured tax · {entry.currency}</span>
+            <span>Captured tax · {entry.currency} · {numberFormat.format(entry.orders)} orders</span>
             <strong>{numberFormat.format(entry.taxAmount)}</strong>
           </article>
         ))}
-        <article className="super-admin-summary-card">
-          <span>Total captured tax</span>
-          <strong>{numberFormat.format(totalTax)} RWF</strong>
-        </article>
       </section>
+
+      <div className="super-admin-records-toolbar">
+        <p className="super-admin-data-note" role="note">
+          Totals cover all matching orders and are grouped by currency. Details show up to the most recent 1,000 orders.
+        </p>
+        <SuperAdminAnalyticsReportExports report={exportReport} />
+      </div>
 
       <section className="super-admin-panel">
         <div className="super-admin-panel-heading">
           <div>
             <h2>Captured tax orders</h2>
-            <p>Tax values captured when each order was created.</p>
+            <p>
+              Showing {numberFormat.format(report.rows.length)} of{" "}
+              {numberFormat.format(report.totalOrders)} orders with captured tax.
+            </p>
           </div>
         </div>
         {report.rows.length ? (

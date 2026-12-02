@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Palette } from "lucide-react";
 import AppearanceSettingsForm from "@/components/super-admin/appearance-settings-form";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getAppearanceSystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = {
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function AppearanceSettingsPage() {
-  await requireSuperAdminPageUser("/super-admin/settings/appearance");
+  await requireSuperAdminOnlyPageUser("/super-admin/settings/appearance");
   const settings = await getAppearanceSystemSettings();
   return (
     <div className="super-admin-records-page">

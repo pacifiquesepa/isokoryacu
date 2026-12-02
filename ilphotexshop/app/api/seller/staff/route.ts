@@ -11,7 +11,20 @@ import { upsertMerchantStaffAssignment } from "@/lib/data-access/merchant-staff"
 const staffSchema = z
   .object({
     userId: z.string().trim().min(1).max(100),
-    role: z.enum(["owner", "manager", "operations", "support", "finance"]),
+    role: z.enum([
+      "owner",
+      "manager",
+      "operations",
+      "support",
+      "finance",
+      "shop_manager",
+      "product_manager",
+      "sales_manager",
+      "accountant",
+      "order_manager",
+      "inventory_manager",
+      "customer_support",
+    ]),
     canManageProducts: z.boolean(),
     canManageOrders: z.boolean(),
     canManageStaff: z.boolean(),

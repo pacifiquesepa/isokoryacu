@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type Settings = {
   deliveryFeeRwf: number;
@@ -18,6 +19,7 @@ export default function SuperAdminDeliverySettingsForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -109,10 +111,6 @@ export default function SuperAdminDeliverySettingsForm({
           value={values.etaInternational}
         />
       </label>
-      <div aria-live="polite">
-        {error && <p className="is-error">{error}</p>}
-        {notice && <p className="is-success">{notice}</p>}
-      </div>
       <button disabled={busy} type="submit">
         {busy ? "Saving…" : "Save delivery settings"}
       </button>

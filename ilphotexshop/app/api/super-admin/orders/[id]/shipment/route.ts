@@ -4,6 +4,7 @@ import { parseJsonRequest } from "@/lib/http/parse-json-request";
 import { createOrderShipment } from "@/lib/data-access/super-admin-orders";
 import { orderShipmentSchema, orderIdSchema } from "@/lib/validation/orders";
 import { dispatchOrderNotificationsSafely } from "@/lib/notifications/order-notification-delivery";
+import { invalidateSuperAdminRecordLists } from "@/lib/super-admin-cache-tags";
 
 export async function POST(
   request: Request,
@@ -18,6 +19,7 @@ export async function POST(
     if (!body.success) return body.response;
     const shipment = await createOrderShipment(parsedId.data, body.data);
     if (!shipment) return Response.json({ error: "Order not found" }, { status: 404 });
+    invalidateSuperAdminRecordLists();
     const notificationDelivery = await dispatchOrderNotificationsSafely(
       parsedId.data,
       body.data.status,

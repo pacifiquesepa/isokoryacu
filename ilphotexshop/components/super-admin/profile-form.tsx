@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type ProfileUpdateResponse = {
   error?: string;
@@ -19,6 +20,7 @@ export default function SuperAdminProfileForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,7 +54,7 @@ export default function SuperAdminProfileForm({
       setNotice("Profile updated.");
       router.refresh();
     } catch (caught) {
-      console.error("Could not update Super Admin profile", caught);
+      console.error("Could not update administrator profile", caught);
       setError(
         caught instanceof Error
           ? caught.message
@@ -86,16 +88,12 @@ export default function SuperAdminProfileForm({
             id="super-admin-profile-phone"
             maxLength={32}
             name="phone"
-            pattern="^\+?[0-9][0-9 ()-]*$"
+            pattern="^\+?[0-9][0-9 \(\)\-]*$"
             type="tel"
           />
         </div>
       </div>
       <div className="super-admin-profile-form-footer">
-        <div aria-live="polite">
-          {error && <p className="is-error">{error}</p>}
-          {notice && <p className="is-success">{notice}</p>}
-        </div>
         <button className="super-admin-primary-action" disabled={busy} type="submit">
           {busy ? "Saving…" : "Save profile"}
         </button>

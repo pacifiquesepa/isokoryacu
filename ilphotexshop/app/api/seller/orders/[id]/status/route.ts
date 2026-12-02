@@ -7,7 +7,10 @@ import { requireMerchantWorkspaceUser } from "@/lib/authorization";
 import { apiErrorResponse } from "@/lib/http/api-error-response";
 import { parseJsonRequest } from "@/lib/http/parse-json-request";
 import { orderIdSchema, merchantFulfillmentSchema } from "@/lib/validation/orders";
-import { dispatchOrderNotificationsSafely } from "@/lib/notifications/order-notification-delivery";
+import {
+  dispatchCustomerWishlistAlertEmailsSafely,
+  dispatchOrderNotificationsSafely,
+} from "@/lib/notifications/order-notification-delivery";
 
 export async function PATCH(
   request: Request,
@@ -38,6 +41,9 @@ export async function PATCH(
           result.orderStatus,
         )
       : undefined;
+    if (body.data.status === "cancelled") {
+      await dispatchCustomerWishlistAlertEmailsSafely();
+    }
     return Response.json(
       { ...result, notificationDelivery },
       { headers: { "Cache-Control": "no-store" } },

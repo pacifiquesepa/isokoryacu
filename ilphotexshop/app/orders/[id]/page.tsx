@@ -7,6 +7,9 @@ import { ArrowLeft, Package } from "lucide-react";
 import CustomerOrderCancelAction from "@/components/orders/cancel-order-action";
 import ConfirmDeliveryAction from "@/components/orders/confirm-delivery-action";
 import CustomerPaymentProofForm from "@/components/orders/payment-proof-form";
+import CustomerRefundRequestForm from "@/components/orders/customer-refund-request-form";
+import MessageMerchantAboutOrder from "@/components/orders/message-merchant-about-order";
+import ProductReviewForm from "@/components/orders/product-review-form";
 import SuperAdminRecordActions from "@/components/super-admin/record-actions";
 import { requireCustomerPageUser } from "@/lib/authorization";
 import { getCustomerOrder } from "@/lib/data-access/orders";
@@ -80,11 +83,27 @@ async function CustomerOrderDetailContent({
         ? "Outside Rwanda"
         : "Outside Kigali, within Rwanda";
   const orderTotal = order.subtotal + order.deliveryFee;
+  const refundedAmount = order.refunds.reduce(
+    (total, refund) =>
+      refund.status === "refunded" ? total + refund.amount : total,
+    0,
+  );
+  const remainingRefundableAmount = Math.max(0, orderTotal - refundedAmount);
+  const hasActiveRefundRequest = order.refunds.some(
+    (refund) => refund.status === "requested" || refund.status === "approved",
+  );
   const cancelledSellerIds = new Set(
     order.merchantFulfillments
       .filter((fulfillment) => fulfillment.status === "cancelled")
       .map((fulfillment) => fulfillment.sellerId),
   );
+  const orderMerchants = [
+    ...new Map(
+      order.items
+        .filter((item) => item.sellerId)
+        .map((item) => [item.sellerId!, { id: item.sellerId!, name: item.sellerName }]),
+    ).values(),
+  ];
   const fields = [
     { label: "Order ID", value: order.id },
     { label: "Status", value: order.status },
@@ -180,6 +199,58 @@ async function CustomerOrderDetailContent({
         </section>
       )}
 
+      {order.merchantSubOrders.length > 0 && (
+        <section className="customer-orders-panel customer-order-record">
+          <div className="customer-order-section-heading">
+            <div>
+              <h2>Merchant sub-orders</h2>
+              <p>
+                One checkout and payment, with a separate sub-order for each shop.
+              </p>
+            </div>
+          </div>
+          <div className="customer-orders-table-wrap">
+            <table className="customer-orders-table">
+              <thead>
+                <tr>
+                  <th scope="col">Sub-order</th>
+                  <th scope="col">Shop</th>
+                  <th scope="col">Items</th>
+                  <th scope="col">Subtotal</th>
+                  <th scope="col">Fulfillment</th>
+                </tr>
+              </thead>
+              <tbody>
+                {order.merchantSubOrders.map((subOrder) => (
+                  <tr key={subOrder.id}>
+                    <td>
+                      <strong>#{subOrder.id.slice(-8).toUpperCase()}</strong>
+                    </td>
+                    <td>{subOrder.sellerName}</td>
+                    <td>
+                      {subOrder.items.reduce(
+                        (count, item) => count + item.quantity,
+                        0,
+                      )}
+                    </td>
+                    <td>
+                      {numberFormat.format(subOrder.subtotal)} {order.currency}
+                    </td>
+                    <td>
+                      <span
+                        className={`customer-order-status is-${subOrder.fulfillmentStatus}`}
+                      >
+                        {subOrder.fulfillmentStatus.replace(/_/g, " ")}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       <article className="customer-order-record">
         <header className="customer-order-brand">
           <Image
@@ -246,6 +317,52 @@ async function CustomerOrderDetailContent({
           </div>
         </section>
 
+        {(order.status === "delivered" || order.status === "fulfilled") &&
+          order.items.some((item) => item.productId) && (
+            <section
+              aria-label="Product reviews"
+              className="customer-order-reviews"
+            >
+              <div className="customer-order-section-heading">
+                <div>
+                  <h2>Review your purchases</h2>
+                  <p>Share feedback after receiving your order.</p>
+                </div>
+              </div>
+              <div className="customer-order-review-list">
+                {order.items.map((item) =>
+                  item.productId ? (
+                    <ProductReviewForm
+                      initialReview={item.review}
+                      key={item.id}
+                      productId={item.productId}
+                      productName={item.productName}
+                    />
+                  ) : null,
+                )}
+              </div>
+            </section>
+          )}
+
+        {orderMerchants.length > 0 && (
+          <section className="customer-order-merchant-messages">
+            <div className="customer-order-section-heading">
+              <div>
+                <h2>Message a shop</h2>
+                <p>Ask a seller about items in this order.</p>
+              </div>
+            </div>
+            {orderMerchants.map((merchant) => (
+              <MessageMerchantAboutOrder
+                key={merchant.id}
+                merchantId={merchant.id}
+                merchantName={merchant.name}
+                orderId={order.id}
+              />
+            ))}
+          </section>
+        )}
+
         <section className="customer-order-delivery">
           <h2>{order.fulfillmentMethod === "pickup" ? "Pickup details" : "Delivery details"}</h2>
           <dl>
@@ -273,36 +390,45 @@ async function CustomerOrderDetailContent({
               </div>
             </div>
             <div className="customer-order-tracking-list">
-              {order.merchantFulfillments.map((fulfillment, index) => (
-                <article key={`${index}-${fulfillment.status}`}>
-                  <div className="customer-order-tracking-status">
-                    <span className="customer-order-tracking-icon">
-                      <Package aria-hidden="true" size={18} />
-                    </span>
-                    <div>
-                      <strong>Shop {index + 1}</strong>
-                      <span>{fulfillment.status.replace(/_/g, " ")}</span>
+              {order.merchantFulfillments.map((fulfillment, index) => {
+                const subOrder = order.merchantSubOrders.find(
+                  (entry) => entry.sellerId === fulfillment.sellerId,
+                );
+                return (
+                  <article key={`${index}-${fulfillment.status}`}>
+                    <div className="customer-order-tracking-status">
+                      <span className="customer-order-tracking-icon">
+                        <Package aria-hidden="true" size={18} />
+                      </span>
+                      <div>
+                        <strong>
+                          {subOrder
+                            ? `${subOrder.sellerName} · #${subOrder.id.slice(-8).toUpperCase()}`
+                            : `Shop ${index + 1}`}
+                        </strong>
+                        <span>{fulfillment.status.replace(/_/g, " ")}</span>
+                      </div>
                     </div>
-                  </div>
-                  <dl>
-                    {fulfillment.carrier && (
-                      <div><dt>Carrier</dt><dd>{fulfillment.carrier}</dd></div>
-                    )}
-                    {fulfillment.trackingNumber && (
-                      <div><dt>Tracking number</dt><dd><code>{fulfillment.trackingNumber}</code></dd></div>
-                    )}
-                    {fulfillment.shippedAt && (
-                      <div><dt>Shipped</dt><dd>{dateFormat.format(fulfillment.shippedAt)} UTC</dd></div>
-                    )}
-                    {fulfillment.deliveredAt && (
-                      <div><dt>Delivered</dt><dd>{dateFormat.format(fulfillment.deliveredAt)} UTC</dd></div>
-                    )}
-                    {fulfillment.notes && (
-                      <div><dt>Update</dt><dd>{fulfillment.notes}</dd></div>
-                    )}
-                  </dl>
-                </article>
-              ))}
+                    <dl>
+                      {fulfillment.carrier && (
+                        <div><dt>Carrier</dt><dd>{fulfillment.carrier}</dd></div>
+                      )}
+                      {fulfillment.trackingNumber && (
+                        <div><dt>Tracking number</dt><dd><code>{fulfillment.trackingNumber}</code></dd></div>
+                      )}
+                      {fulfillment.shippedAt && (
+                        <div><dt>Shipped</dt><dd>{dateFormat.format(fulfillment.shippedAt)} UTC</dd></div>
+                      )}
+                      {fulfillment.deliveredAt && (
+                        <div><dt>Delivered</dt><dd>{dateFormat.format(fulfillment.deliveredAt)} UTC</dd></div>
+                      )}
+                      {fulfillment.notes && (
+                        <div><dt>Update</dt><dd>{fulfillment.notes}</dd></div>
+                      )}
+                    </dl>
+                  </article>
+                );
+              })}
             </div>
           </section>
         )}
@@ -424,6 +550,65 @@ async function CustomerOrderDetailContent({
             orderId={order.id}
           />
         )}
+
+        <section className="customer-order-payment-history customer-order-refunds">
+          <div className="customer-order-section-heading">
+            <div>
+              <h2>Returns &amp; refunds</h2>
+              <p>
+                {order.refunds.length
+                  ? `${order.refunds.length} request${order.refunds.length === 1 ? "" : "s"} for this order`
+                  : "Submit a return or refund request for this order."}
+              </p>
+            </div>
+            <Link className="customer-order-view" href="/account/returns">
+              Track all requests
+            </Link>
+          </div>
+          {order.refunds.length ? (
+            <ul>
+              {order.refunds.map((refund) => (
+                <li key={refund.id}>
+                  <div>
+                    <strong>
+                      {numberFormat.format(refund.amount)} {refund.currency.trim()}
+                    </strong>
+                    <span>{refund.reason}</span>
+                    <span>{dateFormat.format(refund.createdAt)} UTC</span>
+                    {refund.reviewedAt && (
+                      <span>
+                        Reviewed {dateFormat.format(refund.reviewedAt)} UTC
+                      </span>
+                    )}
+                    {refund.refundedAt && (
+                      <span>
+                        Refunded {dateFormat.format(refund.refundedAt)} UTC
+                      </span>
+                    )}
+                  </div>
+                  <span className={`customer-refund-status is-${refund.status}`}>
+                    {refund.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {hasActiveRefundRequest ? (
+            <p className="customer-orders-notice" role="status">
+              A request is already being reviewed. You can follow its status in Returns &amp; refunds.
+            </p>
+          ) : remainingRefundableAmount > 0 ? (
+            <CustomerRefundRequestForm
+              currency={order.currency.trim()}
+              maximumAmount={remainingRefundableAmount}
+              orderId={order.id}
+            />
+          ) : (
+            <p className="customer-order-cancel-note">
+              No refundable balance remains for this order.
+            </p>
+          )}
+        </section>
 
         <section className="customer-order-export">
           <div className="customer-order-section-heading">

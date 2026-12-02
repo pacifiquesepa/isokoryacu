@@ -55,6 +55,7 @@ async function MerchantOrderDetailContent({
   const order = await getMerchantOrder(seller, id, canManage);
   if (!order) notFound();
   const fulfillment = order.merchantFulfillments[0];
+  const subOrder = order.merchantSubOrders[0];
   const fulfillmentStatus = fulfillment?.status ?? "pending";
   const paymentStatus = getMerchantOrderPaymentStatus({
     paymentMode: order.paymentMode,
@@ -72,7 +73,8 @@ async function MerchantOrderDetailContent({
     0,
   );
   const recordFields = [
-    { label: "Order ID", value: order.id },
+    { label: "Sub-order ID", value: subOrder?.id ?? order.id },
+    { label: "Checkout order", value: order.id },
     { label: "Your fulfillment", value: fulfillmentStatus.replace(/_/g, " ") },
     { label: "Payment", value: paymentStatus.replace(/_/g, " ") },
     { label: "Placed", value: dateFormat.format(order.createdAt) },
@@ -109,7 +111,7 @@ async function MerchantOrderDetailContent({
           <div className="merchant-breadcrumb">
             <Link href="/merchant/orders">Orders</Link> / Order details
           </div>
-          <h1>Order #{order.id.slice(-8).toUpperCase()}</h1>
+          <h1>Sub-order #{(subOrder?.id ?? order.id).slice(-8).toUpperCase()}</h1>
           <p>Placed {dateFormat.format(order.createdAt)} UTC</p>
         </div>
         <span className={`merchant-status is-${fulfillmentStatus}`}>
@@ -117,8 +119,8 @@ async function MerchantOrderDetailContent({
         </span>
       </div>
       <div className="merchant-info-banner" role="note">
-        This marketplace order may contain items from other shops. Only your
-        shop&apos;s order items and subtotal are displayed below.
+        This sub-order belongs to checkout #{order.id.slice(-8).toUpperCase()}.
+        Payment remains centralized while your shop manages its own items and fulfillment.
       </div>
       <div className="merchant-info-banner" role="status">
         Payment status: <strong>{paymentStatus.replace(/_/g, " ")}</strong>.

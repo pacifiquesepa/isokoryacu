@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export type SecurityRecordAction = {
   label: string;
@@ -18,6 +19,7 @@ export default function SecurityRecordActionButton({
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useToastStatus(error);
 
   async function submit() {
     setPending(true);
@@ -43,7 +45,6 @@ export default function SecurityRecordActionButton({
       <button className="super-admin-row-action" disabled={pending} onClick={submit} type="button">
         {pending ? "Saving…" : action.label}
       </button>
-      {error && <span role="alert">{error}</span>}
     </span>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { MessageCircle } from "lucide-react";
+import { useToast } from "@/components/shared/toast-provider";
 import {
   translate,
   type Language,
@@ -18,14 +19,13 @@ export default function RequestProductQuote({
   language: Language;
   className?: string;
 }) {
-  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">(
+  const [status, setStatus] = useState<"idle" | "sending" | "sent">(
     "idle",
   );
-  const [errorMessage, setErrorMessage] = useState("");
+  const notify = useToast();
 
   async function requestQuote() {
     setStatus("sending");
-    setErrorMessage("");
     try {
       const response = await fetch("/api/checkout/merchant-conversations", {
         method: "POST",
@@ -48,13 +48,14 @@ export default function RequestProductQuote({
         );
       }
       setStatus("sent");
+      notify(translate(language, "quoteRequestSent"), "success");
     } catch (caught) {
-      setErrorMessage(
+      notify(
         caught instanceof Error
           ? caught.message
           : translate(language, "quoteRequestError"),
+        "error",
       );
-      setStatus("error");
     }
   }
 
@@ -74,16 +75,6 @@ export default function RequestProductQuote({
         <MessageCircle aria-hidden="true" size={15} />
         <span>{label}</span>
       </button>
-      {status === "error" && (
-        <span className="quote-request-error" role="alert">
-          {errorMessage}
-        </span>
-      )}
-      {status === "sent" && (
-        <span className="quote-request-success" role="status">
-          {translate(language, "quoteRequestSent")}
-        </span>
-      )}
     </div>
   );
 }

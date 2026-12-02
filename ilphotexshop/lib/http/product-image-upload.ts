@@ -50,9 +50,12 @@ export function getProductFormFields(form: FormData) {
       nameRw: getTextField(form, "nameRw").trim() || null,
       nameFr: getTextField(form, "nameFr").trim() || null,
       description: getTextField(form, "description").trim() || null,
+      condition: getTextField(form, "condition") || "new",
       warranty: getTextField(form, "warranty").trim() || null,
       specifications: parsedSpecifications,
       returnPolicy: getTextField(form, "returnPolicy").trim() || null,
+      deliveryInformation:
+        getTextField(form, "deliveryInformation").trim() || null,
       category: getTextField(form, "category"),
       price: Number(getTextField(form, "price")),
       previousPrice: previousPrice ? Number(previousPrice) : null,
@@ -65,6 +68,8 @@ export function getProductFormFields(form: FormData) {
     publication: {
       mode: getTextField(form, "publicationMode") || "review",
       scheduledAt: getTextField(form, "scheduledAt").trim() || null,
+      scheduledTimezone:
+        getTextField(form, "scheduledTimezone").trim() || null,
     },
   };
 }

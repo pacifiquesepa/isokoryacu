@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Cog, Clock3, CircleAlert, CheckCircle2 } from "lucide-react";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getOrderNotificationOutboxStatus } from "@/lib/notifications/order-notification-delivery";
 import { prisma } from "@/lib/prisma";
 
@@ -16,7 +16,7 @@ const dateFormat = new Intl.DateTimeFormat("en-RW", {
 });
 
 export default async function BackgroundJobsPage() {
-  await requireSuperAdminPageUser("/super-admin/monitoring/background-jobs");
+  await requireSuperAdminOnlyPageUser("/super-admin/monitoring/background-jobs");
   const now = new Date();
   const [notifications, scheduledProducts] = await Promise.all([
     getOrderNotificationOutboxStatus(),
@@ -132,6 +132,7 @@ export default async function BackgroundJobsPage() {
           PostgreSQL is the durable email outbox; the displayed counts are not
           Vercel Queue depth. Scheduled publishing uses a separate always-on
           worker that polls once per minute, with a daily Vercel Cron recovery.
+          This is a point-in-time summary, not saved job-run history.
         </p>
       </section>
     </div>

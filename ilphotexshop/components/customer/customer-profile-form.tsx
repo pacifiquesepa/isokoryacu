@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type CustomerProfileFormProps = {
   name: string;
@@ -21,6 +22,7 @@ export default function CustomerProfileForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -87,16 +89,12 @@ export default function CustomerProfileForm({
             defaultValue={phone ?? ""}
             maxLength={32}
             name="phone"
-            pattern="^\+?[0-9][0-9 ()-]*$"
+            pattern="^\+?[0-9][0-9 \(\)\-]*$"
             type="tel"
           />
         </label>
       </div>
       <div className="customer-account-form-footer">
-        <div aria-live="polite">
-          {error && <p className="is-error">{error}</p>}
-          {notice && <p className="is-success">{notice}</p>}
-        </div>
         <button disabled={busy} type="submit">
           {busy ? "Saving…" : "Save changes"}
         </button>

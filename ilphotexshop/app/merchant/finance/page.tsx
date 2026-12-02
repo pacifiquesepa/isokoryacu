@@ -23,8 +23,7 @@ export const metadata: Metadata = {
 
 const numberFormat = new Intl.NumberFormat("en-RW");
 
-export default async function MerchantFinancePage() {
-  await requireMerchantWorkspacePermission("finance.view");
+export default function MerchantFinancePage() {
   return (
     <Suspense fallback={<div className="merchant-loading">Loading your finance overview…</div>}>
       <MerchantFinanceOverview />
@@ -33,6 +32,7 @@ export default async function MerchantFinancePage() {
 }
 
 async function MerchantFinanceOverview() {
+  await requireMerchantWorkspacePermission("finance.view");
   await connection();
   const merchant = await requireMerchantPageUser();
   const [earnings, transactions] = await Promise.all([
@@ -86,6 +86,18 @@ async function MerchantFinanceOverview() {
           label="Net earnings"
           tone="purple"
           value={earnings.netEarnings}
+        />
+        <MerchantFinanceMetric
+          detail="No tax deduction is currently recorded"
+          label="Tax deductions"
+          tone="yellow"
+          value={0}
+        />
+        <MerchantFinanceMetric
+          detail="Completed payouts for this merchant"
+          label="Total paid out"
+          tone="blue"
+          value={earnings.totalPaidOut}
         />
       </section>
 

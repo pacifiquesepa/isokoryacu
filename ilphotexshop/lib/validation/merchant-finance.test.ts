@@ -36,6 +36,7 @@ test("requires a password and six-digit authenticator code for payout changes", 
   const accountChange = {
     accountName: "Merchant Owner",
     bankName: "Example Bank",
+    bankBranch: "",
     bankAccountNumber: "12345678",
     mobileMoneyProvider: "",
     mobileMoneyNumber: "",

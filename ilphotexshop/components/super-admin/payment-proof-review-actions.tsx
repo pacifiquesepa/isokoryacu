@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function SuperAdminPaymentProofReviewActions({
   id,
@@ -12,6 +13,7 @@ export default function SuperAdminPaymentProofReviewActions({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function review(action: "approve" | "reject") {
     setBusy(true);
@@ -73,7 +75,6 @@ export default function SuperAdminPaymentProofReviewActions({
       >
         Reject
       </button>
-      {error && <small role="alert">{error}</small>}
     </div>
   );
 }

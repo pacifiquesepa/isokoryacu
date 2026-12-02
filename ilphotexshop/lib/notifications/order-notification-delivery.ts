@@ -6,7 +6,10 @@ import {
 } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { publishPendingOrderEmails } from "@/lib/notifications/vercel-email-queue";
+import {
+  publishPendingOrderEmails,
+  publishPendingWishlistAlertEmails,
+} from "@/lib/notifications/vercel-email-queue";
 
 export async function getOrderNotificationOutboxStatus() {
   const statuses = await prisma.orderNotification.groupBy({
@@ -77,6 +80,19 @@ export async function dispatchOrderNotificationsSafely(
       delivery: null,
       warning: "Order saved, but notification delivery status could not be updated.",
     };
+  }
+}
+
+export async function dispatchCustomerWishlistAlertEmailsSafely() {
+  try {
+    const queued = await publishPendingWishlistAlertEmails();
+    if (queued.failed > 0) {
+      console.error("Some wishlist alert emails could not be queued", queued);
+    }
+    return queued;
+  } catch (error) {
+    console.error("Could not queue pending wishlist alert emails", error);
+    return { accepted: 0, failed: 1 };
   }
 }
 

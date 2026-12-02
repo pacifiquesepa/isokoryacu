@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type ConversationMessage = {
   id: string;
@@ -13,12 +14,27 @@ type ConversationMessage = {
   createdAt: Date;
 };
 
+function mergeConversationMessages(
+  ...groups: ConversationMessage[][]
+) {
+  const messages = new Map<string, ConversationMessage>();
+  for (const group of groups) {
+    for (const message of group) messages.set(message.id, message);
+  }
+  return [...messages.values()].sort((left, right) =>
+    new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime() ||
+    left.id.localeCompare(right.id),
+  );
+}
+
 export default function MerchantConversationThread({
   merchantId,
   messageUrl,
   typingUrl,
   attachmentUrlPrefix,
   initialMessages,
+  initialHasOlder = false,
+  initialOtherParticipantOnline = false,
   isOpen,
   canReply = true,
 }: {
@@ -27,18 +43,25 @@ export default function MerchantConversationThread({
   typingUrl: string;
   attachmentUrlPrefix: string;
   initialMessages: ConversationMessage[];
+  initialHasOlder?: boolean;
+  initialOtherParticipantOnline?: boolean;
   isOpen: boolean;
   canReply?: boolean;
 }) {
   const [messages, setMessages] = useState(initialMessages);
+  const [hasOlder, setHasOlder] = useState(initialHasOlder);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [conversationOpen, setConversationOpen] = useState(isOpen);
   const [isOtherTyping, setIsOtherTyping] = useState(false);
+  const [isOtherOnline, setIsOtherOnline] = useState(initialOtherParticipantOnline);
   const [connectionStatus, setConnectionStatus] = useState<"connecting" | "connected" | "reconnecting">("connecting");
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
   const fileRef = useRef<HTMLInputElement>(null);
+  const hasLoadedEarlier = useRef(false);
   const stopTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingRequestTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -83,12 +106,20 @@ export default function MerchantConversationThread({
         if (!response.ok) throw new Error("Conversation updates could not be loaded.");
         const result = (await response.json()) as {
           messages: ConversationMessage[];
+          hasOlder: boolean;
           isOtherParticipantTyping: boolean;
+          isOtherParticipantOnline: boolean;
           isOpen: boolean;
         };
         if (active) {
-          setMessages(result.messages);
+          setMessages((current) =>
+            mergeConversationMessages(current, result.messages),
+          );
+          if (!hasLoadedEarlier.current) {
+            setHasOlder(Boolean(result.hasOlder));
+          }
           setIsOtherTyping(result.isOtherParticipantTyping);
+          setIsOtherOnline(result.isOtherParticipantOnline);
           setConversationOpen(result.isOpen);
           setConnectionStatus("connected");
           retryDelay = 4000;
@@ -119,6 +150,34 @@ export default function MerchantConversationThread({
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [messageUrl, isOpen, conversationOpen]);
+
+  async function loadEarlierMessages() {
+    const firstMessage = messages[0];
+    if (!hasOlder || !firstMessage || loadingOlder) return;
+    setLoadingOlder(true);
+    setError("");
+    try {
+      const response = await fetch(
+        `${messageUrl}?before=${encodeURIComponent(firstMessage.id)}`,
+        { cache: "no-store" },
+      );
+      const result = await response.json().catch(() => null) as
+        | { messages: ConversationMessage[]; hasOlder: boolean; error?: string }
+        | null;
+      if (!response.ok || !result) {
+        throw new Error(result?.error ?? "Earlier messages could not be loaded.");
+      }
+      setMessages((current) =>
+        mergeConversationMessages(result.messages, current),
+      );
+      hasLoadedEarlier.current = true;
+      setHasOlder(result.hasOlder);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Earlier messages could not be loaded.");
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
 
   useEffect(() => () => {
     if (stopTypingTimer.current) clearTimeout(stopTypingTimer.current);
@@ -167,11 +226,19 @@ export default function MerchantConversationThread({
       if (updates.ok) {
         const latest = (await updates.json()) as {
           messages: ConversationMessage[];
+          hasOlder: boolean;
           isOtherParticipantTyping: boolean;
+          isOtherParticipantOnline: boolean;
           isOpen: boolean;
         };
-        setMessages(latest.messages);
+        setMessages((current) =>
+          mergeConversationMessages(current, latest.messages),
+        );
+        if (!hasLoadedEarlier.current) {
+          setHasOlder(Boolean(latest.hasOlder));
+        }
         setIsOtherTyping(latest.isOtherParticipantTyping);
+        setIsOtherOnline(latest.isOtherParticipantOnline);
         setConversationOpen(latest.isOpen);
       }
     } catch (caught) {
@@ -183,6 +250,20 @@ export default function MerchantConversationThread({
 
   return (
     <div className="merchant-conversation-thread">
+      <p className="merchant-conversation-presence" aria-live="polite">
+        <span className={isOtherOnline ? "is-online" : ""} />
+        {isOtherOnline ? "Other participant online" : "Other participant offline"}
+      </p>
+      {hasOlder && (
+        <button
+          className="merchant-secondary-action"
+          disabled={loadingOlder}
+          onClick={() => void loadEarlierMessages()}
+          type="button"
+        >
+          {loadingOlder ? "Loading…" : "Load earlier messages"}
+        </button>
+      )}
       {isOpen && (
         <p aria-live="polite">
           {connectionStatus === "connected"
@@ -257,8 +338,6 @@ export default function MerchantConversationThread({
           <button className="merchant-primary-action" disabled={busy} type="submit">
             {busy ? "Sending…" : "Send reply"}
           </button>
-          {error && <p className="merchant-form-error" role="alert">{error}</p>}
-          {notice && <p className="merchant-form-success" role="status">{notice}</p>}
         </form>
       ) : (
         <div className="merchant-info-banner" role="note">

@@ -1,11 +1,11 @@
-import { authorizationErrorResponse, requireUserRole } from "@/lib/authorization";
+import { authorizationErrorResponse, requireSuperAdminOnlyUser } from "@/lib/authorization";
 import { apiErrorResponse } from "@/lib/http/api-error-response";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 
 export async function POST() {
   try {
-    const admin = await requireUserRole("super_admin");
+    const admin = await requireSuperAdminOnlyUser();
     const webhookUrl = process.env.DATABASE_BACKUP_WEBHOOK_URL;
     const secret = process.env.DATABASE_BACKUP_WEBHOOK_SECRET;
     if (!webhookUrl || !secret) {

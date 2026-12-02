@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import {
   AuthorizationDeniedError,
+  hasAdminConsoleAccess,
   requireSuperAdminPageUser,
 } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
@@ -49,7 +50,7 @@ export async function updateMerchantAccessAsSuperAdmin(
       where: { id: actorId },
       select: { role: true },
     });
-    if (!actor || actor.role !== "super_admin") {
+    if (!actor || !hasAdminConsoleAccess(actor.role)) {
       throw new AuthorizationDeniedError();
     }
 

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Settings } from "lucide-react";
 import GeneralSettingsForm from "@/components/super-admin/general-settings-form";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getGeneralSystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = {
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function SuperAdminGeneralSettingsPage() {
-  await requireSuperAdminPageUser("/super-admin/settings/general");
+  await requireSuperAdminOnlyPageUser("/super-admin/settings/general");
   const settings = await getGeneralSystemSettings();
 
   return (
@@ -26,7 +26,7 @@ export default async function SuperAdminGeneralSettingsPage() {
         <Settings aria-hidden="true" size={25} />
       </div>
       <div className="super-admin-data-note" role="note">
-        Only Super Admin can change these settings. Regional defaults apply to
+        Administrators can change these settings. Regional defaults apply to
         newly loaded marketplace experiences; existing user preferences remain
         unchanged.
       </div>

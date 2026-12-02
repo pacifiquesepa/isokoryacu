@@ -184,7 +184,7 @@ export default async function SuperAdminNotificationActivityPage() {
       <section className="super-admin-panel super-admin-audit-panel">
         <div className="super-admin-records-toolbar">
           <div>
-            <h2>Customer order notifications</h2>
+            <h2>Order notification deliveries</h2>
             <p>Latest {orderNotifications.length} delivery records</p>
           </div>
         </div>
@@ -195,6 +195,7 @@ export default async function SuperAdminNotificationActivityPage() {
                 <tr>
                   <th scope="col">Order</th>
                   <th scope="col">Notification</th>
+                  <th scope="col">Recipient type</th>
                   <th scope="col">Channel</th>
                   <th scope="col">Recipient</th>
                   <th scope="col">Status</th>
@@ -222,6 +223,7 @@ export default async function SuperAdminNotificationActivityPage() {
                         </span>
                       )}
                     </td>
+                    <td>{notification.recipientType}</td>
                     <td>{notification.channel.replace("_", " ")}</td>
                     <td>{notification.recipient ?? "In-app"}</td>
                     <td>{notification.status}</td>
@@ -244,7 +246,7 @@ export default async function SuperAdminNotificationActivityPage() {
         ) : (
           <div className="super-admin-records-empty">
             <Bell aria-hidden="true" size={26} />
-            <strong>No customer order notifications</strong>
+            <strong>No order notifications</strong>
             <span>Order notification attempts will appear here.</span>
           </div>
         )}

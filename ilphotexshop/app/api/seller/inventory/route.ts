@@ -5,6 +5,7 @@ import { parseJsonRequest } from "@/lib/http/parse-json-request";
 import { rateLimitResponse } from "@/lib/http/rate-limit-response";
 import { checkProductMutationLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
+import { dispatchCustomerWishlistAlertEmailsSafely } from "@/lib/notifications/order-notification-delivery";
 import { merchantStockAdjustmentSchema } from "@/lib/validation/merchant-inventory";
 
 export async function POST(request: Request) {
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
       });
     });
     if (!adjusted) return Response.json({ error: "Product not found" }, { status: 404 });
+    await dispatchCustomerWishlistAlertEmailsSafely();
     return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof InsufficientProductStockError) {

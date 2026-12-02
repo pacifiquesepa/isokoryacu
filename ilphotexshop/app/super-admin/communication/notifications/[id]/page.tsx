@@ -53,20 +53,25 @@ async function OrderNotificationDetailContent({
 
   const notification = await getSuperAdminOrderNotificationDetail(parsedId.data);
   if (!notification) notFound();
-  const title = "Customer order notification";
+  const title = "Order notification";
+  const recipientAccount =
+    notification.recipientType === "merchant"
+      ? notification.merchant
+      : notification.customer;
   const orderReference = notification.orderId
     ? `#${notification.orderId.slice(-8).toUpperCase()}`
     : "General";
   const fields = [
     { label: "Notification ID", value: notification.id },
     { label: "Order reference", value: orderReference },
-    { label: "Customer", value: notification.customer.name ?? "Unknown customer" },
-    { label: "Customer email", value: notification.customer.email },
+    { label: "Recipient type", value: notification.recipientType },
+    { label: "Order customer", value: notification.customer.name ?? "Unknown customer" },
+    { label: "Recipient account", value: recipientAccount?.name ?? "Unknown account" },
     { label: "Channel", value: notification.channel.replaceAll("_", " ") },
     { label: "Event", value: notification.eventType.replaceAll("_", " ") },
     { label: "Title", value: notification.title },
     { label: "Message", value: notification.body },
-    { label: "Recipient", value: notification.recipient ?? "Not set" },
+    { label: "Recipient email", value: notification.recipient ?? "Not set" },
     { label: "Status", value: notification.status },
     { label: "Delivery error", value: notification.error ?? "None recorded" },
     { label: "Created (UTC)", value: dateFormat.format(notification.createdAt) },
@@ -88,10 +93,10 @@ async function OrderNotificationDetailContent({
   const exportFields = fields
     .filter(
       ({ label }) =>
-        label !== "Customer email" && label !== "Delivery error",
+        label !== "Delivery error",
     )
     .map((field) =>
-      field.label === "Recipient"
+      field.label === "Recipient email"
         ? { ...field, value: maskRecipient(notification.recipient) }
         : field,
     );
@@ -108,7 +113,7 @@ async function OrderNotificationDetailContent({
             Workspace / Communication Center / Notifications / Record
           </div>
           <h1>{title}</h1>
-          <p>The PDF masks recipient details and omits customer email and provider error text.</p>
+          <p>The PDF masks recipient details and omits provider error text.</p>
         </div>
         <Link className="super-admin-back-action" href="/super-admin/communication/notifications">
           <ArrowLeft size={16} /> Back to notification activity

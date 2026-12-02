@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import SuperAdminRecordsTable from "@/components/super-admin/records-table";
 import SuperAdminAnalyticsReport from "@/components/super-admin/analytics-report";
 import { getSuperAdminNavigationMatch } from "@/components/super-admin/navigation";
@@ -39,6 +40,7 @@ async function SuperAdminSectionContent({
   params,
   searchParams,
 }: SuperAdminSectionPageProps) {
+  await connection();
   const { section } = await params;
   const path = `/super-admin/${section.join("/")}`;
   const match = getSuperAdminNavigationMatch(path);

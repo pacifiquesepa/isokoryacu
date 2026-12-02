@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Headphones } from "lucide-react";
 import SupportSettingsForm from "@/components/super-admin/support-settings-form";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getSupportSystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = {
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function SupportSettingsPage() {
-  await requireSuperAdminPageUser("/super-admin/settings/support");
+  await requireSuperAdminOnlyPageUser("/super-admin/settings/support");
   const settings = await getSupportSystemSettings();
   return (
     <div className="super-admin-records-page">

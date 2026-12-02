@@ -3,6 +3,7 @@ import "server-only";
 import { ProductStockMovementType, Prisma } from "@prisma/client";
 import type { ProductStockMovementType as MovementType } from "@prisma/client";
 import { getLowStockThreshold } from "@/lib/commerce/pricing";
+import { createCustomerWishlistAlerts } from "@/lib/data-access/customer-wishlist-alerts";
 
 type StockItem = {
   id: string;
@@ -105,6 +106,11 @@ async function changeQuantity(
   await transaction.product.update({
     where: { id: input.productId },
     data: { stockQuantity: quantityAfter },
+  });
+  await createCustomerWishlistAlerts(transaction, {
+    productId: input.productId,
+    previousStock: product.stockQuantity,
+    currentStock: quantityAfter,
   });
   await transaction.productStockMovement.create({
     data: {
@@ -258,6 +264,11 @@ export async function adjustProductStock(
   await transaction.product.update({
     where: { id: input.productId },
     data: { stockQuantity: quantityAfter },
+  });
+  await createCustomerWishlistAlerts(transaction, {
+    productId: input.productId,
+    previousStock: product.stockQuantity,
+    currentStock: quantityAfter,
   });
   await transaction.productStockMovement.create({
     data: {

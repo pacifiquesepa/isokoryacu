@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export type TaxSettings = {
   taxEnabled: boolean;
@@ -15,6 +16,7 @@ export default function TaxSettingsForm({ settings }: { settings: TaxSettings })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   const preview = useMemo(() => {
     const base = 100_000;
@@ -64,9 +66,7 @@ export default function TaxSettingsForm({ settings }: { settings: TaxSettings })
         <label><input checked={values.taxInclusivePricing} onChange={(event) => setValues((current) => ({ ...current, taxInclusivePricing: event.target.checked }))} type="checkbox" /> Tax included in displayed prices</label>
       </div>
       <div className="super-admin-theme-preview"><aside /><div><strong>{values.taxName || "Tax"} preview</strong><span>Tax: {preview.tax.toLocaleString("en-RW")} RWF</span><strong>Total: {preview.total.toLocaleString("en-RW")} RWF</strong></div></div>
-      <div aria-live="polite" className="super-admin-profile-form-footer">
-        {error && <p className="is-error">{error}</p>}
-        {notice && <p className="is-success">{notice}</p>}
+      <div className="super-admin-profile-form-footer">
         <button disabled={busy} type="submit">{busy ? "Saving…" : "Save tax settings"}</button>
       </div>
     </form>

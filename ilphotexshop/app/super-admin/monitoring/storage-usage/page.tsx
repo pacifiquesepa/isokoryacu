@@ -102,6 +102,7 @@ export default async function StorageUsagePage() {
               Checked at {dateFormat.format(usage.checkedAt)} (UTC). Relation size
               includes table data, indexes, and associated TOAST data. This does
               not include external object storage or provider-level file usage.
+              This is a live snapshot, not a saved historical report.
             </p>
           </section>
         </>

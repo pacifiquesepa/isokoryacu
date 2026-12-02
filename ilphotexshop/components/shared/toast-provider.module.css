@@ -1,0 +1,138 @@
+.viewport {
+  position: fixed;
+  z-index: 10000;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  display: grid;
+  width: min(520px, calc(100vw - 32px));
+  gap: 10px;
+  pointer-events: none;
+}
+
+.toast {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 16px 48px 20px 20px;
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgb(15 23 42 / 24%);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.45;
+  animation: toast-enter 180ms ease-out both;
+  pointer-events: auto;
+}
+
+.success {
+  background: linear-gradient(110deg, #178451, #075e35);
+}
+
+.error {
+  background: linear-gradient(110deg, #c23838, #8f1717);
+}
+
+.icon {
+  flex: 0 0 auto;
+}
+
+.code {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 12%);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.message {
+  min-width: 0;
+}
+
+.close {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.9;
+  transform: translateY(-50%);
+}
+
+.close:hover {
+  background: rgb(255 255 255 / 14%);
+  opacity: 1;
+}
+
+.progressTrack {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: rgb(255 255 255 / 18%);
+}
+
+.progress {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: rgb(255 255 255 / 72%);
+  transform-origin: left;
+  animation: toast-progress 3s linear both;
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toast-progress {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (max-width: 520px) {
+  .toast {
+    gap: 9px;
+    min-height: 64px;
+    padding: 14px 44px 18px 16px;
+    font-size: 15px;
+  }
+
+  .code {
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+
+  .progress {
+    animation: none;
+  }
+}

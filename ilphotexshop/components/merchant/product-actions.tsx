@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye } from "lucide-react";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function MerchantProductActions({
   id,
@@ -18,6 +19,7 @@ export default function MerchantProductActions({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function setArchived(nextArchived: boolean) {
     setBusy(true);
@@ -128,7 +130,6 @@ export default function MerchantProductActions({
           Delete
         </button>
       )}
-      {error && <span aria-live="polite" className="merchant-form-error">{error}</span>}
       </>}
     </span>
   );

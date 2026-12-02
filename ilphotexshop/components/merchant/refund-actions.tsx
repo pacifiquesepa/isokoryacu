@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function MerchantRefundActions({
   refundId,
@@ -13,6 +14,7 @@ export default function MerchantRefundActions({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function update(action: "approve" | "reject" | "cancel") {
     setBusy(true);
@@ -77,11 +79,6 @@ export default function MerchantRefundActions({
         >
           Cancel approval
         </button>
-      )}
-      {error && (
-        <span aria-live="polite" className="merchant-form-error">
-          {error}
-        </span>
       )}
     </span>
   );

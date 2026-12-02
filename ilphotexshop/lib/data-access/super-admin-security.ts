@@ -9,6 +9,7 @@ import {
   recordMerchantActivityAudit,
 } from "@/lib/data-access/merchant-activity-audit";
 import { markSecuritySessionTokensRevoked } from "@/lib/data-access/security-auth";
+import type { AnalyticsDateRange } from "@/lib/validation/super-admin-analytics";
 
 export const SECURITY_PAGE_SIZE = 20;
 
@@ -286,30 +287,47 @@ export async function getSecurityTwoFactorUsers(search: string, page: number) {
   return { rows, total, enabled, page: safePage, pageSize: SECURITY_PAGE_SIZE };
 }
 
-export async function getSecurityReport() {
+export async function getSecurityReport(range: AnalyticsDateRange) {
   await requireSuperAdminPageUser("/super-admin/security/security-reports");
-  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-  const [total, success, failed, blocked, openAlerts, activeSessions, twoFactorEnabled, totalUsers] =
-    await prisma.$transaction([
-      prisma.loginEvent.count({ where: { createdAt: { gte: since } } }),
-      prisma.loginEvent.count({ where: { createdAt: { gte: since }, outcome: "success" } }),
-      prisma.loginEvent.count({ where: { createdAt: { gte: since }, outcome: "failed" } }),
-      prisma.loginEvent.count({ where: { createdAt: { gte: since }, outcome: "blocked" } }),
-      prisma.securityAlert.count({ where: { status: { in: ["open", "investigating"] } } }),
-      prisma.securitySession.count({ where: { isRevoked: false, expiresAt: { gt: new Date() } } }),
-      prisma.user.count({ where: { twoFactorEnabled: true } }),
-      prisma.user.count({ where: { isActive: true, archivedAt: null, isSuspended: false, isAnonymized: false } }),
-    ]);
+  const [counts] = await prisma.$queryRaw<{
+    total: number;
+    success: number;
+    failed: number;
+    blocked: number;
+    openAlerts: number;
+    activeSessions: number;
+    twoFactorEnabled: number;
+    totalUsers: number;
+  }[]>`
+    WITH login_counts AS (
+      SELECT
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE outcome = 'success')::int AS success,
+        COUNT(*) FILTER (WHERE outcome = 'failed')::int AS failed,
+        COUNT(*) FILTER (WHERE outcome = 'blocked')::int AS blocked
+      FROM "LoginEvent"
+      WHERE "createdAt" >= ${range.start} AND "createdAt" < ${range.endExclusive}
+    )
+    SELECT
+      login_counts.total,
+      login_counts.success,
+      login_counts.failed,
+      login_counts.blocked,
+      (SELECT COUNT(*)::int FROM "SecurityAlert"
+        WHERE status IN ('open', 'investigating')) AS "openAlerts",
+      (SELECT COUNT(*)::int FROM "SecuritySession"
+        WHERE "isRevoked" = false AND "expiresAt" > ${new Date()}) AS "activeSessions",
+      (SELECT COUNT(*)::int FROM "User"
+        WHERE "twoFactorEnabled" = true) AS "twoFactorEnabled",
+      (SELECT COUNT(*)::int FROM "User"
+        WHERE "isActive" = true AND "archivedAt" IS NULL
+          AND "isSuspended" = false AND "isAnonymized" = false) AS "totalUsers"
+    FROM login_counts
+  `;
   return {
-    since,
-    total,
-    success,
-    failed,
-    blocked,
-    openAlerts,
-    activeSessions,
-    twoFactorEnabled,
-    totalUsers,
+    since: range.start,
+    until: new Date(range.endExclusive.getTime() - 1),
+    ...counts,
   };
 }
 

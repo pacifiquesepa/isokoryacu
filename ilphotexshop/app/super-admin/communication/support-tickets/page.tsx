@@ -1,4 +1,4 @@
-import { LifeBuoy } from "lucide-react";
+import { Eye, LifeBuoy } from "lucide-react";
 import Link from "next/link";
 import SupportTicketManager from "@/components/super-admin/support-ticket-manager";
 import SupportTicketActions from "@/components/super-admin/support-ticket-actions";
@@ -35,7 +35,7 @@ export default async function SupportTicketsPage({
           <div className="super-admin-records-table-wrap">
             <table className="super-admin-records-table">
               <thead><tr><th>Ticket</th><th>Requester</th><th>Category</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Action</th></tr></thead>
-              <tbody>{tickets.map((ticket) => <tr key={ticket.id}><td><strong>{ticket.subject}</strong><span className="super-admin-audit-secondary">{ticket.description}</span></td><td><strong>{ticket.requester?.name ?? ticket.guestName ?? "Guest"}</strong>{(ticket.requester?.email ?? ticket.guestEmail) && <span className="super-admin-audit-secondary">{ticket.requester?.email ?? ticket.guestEmail}</span>}</td><td>{ticket.category}</td><td>{ticket.priority}</td><td>{ticket.status}</td><td>{ticket.assignee?.name ?? "Unassigned"}</td><td><Link className="super-admin-view-action" href={`/super-admin/communication/support-tickets/${encodeURIComponent(ticket.id)}`}>Open</Link> <SupportTicketActions ticketId={ticket.id} status={ticket.status} /></td></tr>)}</tbody>
+              <tbody>{tickets.map((ticket) => <tr key={ticket.id}><td><strong>{ticket.subject}</strong><span className="super-admin-audit-secondary">{ticket.description}</span></td><td><strong>{ticket.requester?.name ?? ticket.guestName ?? "Guest"}</strong>{(ticket.requester?.email ?? ticket.guestEmail) && <span className="super-admin-audit-secondary">{ticket.requester?.email ?? ticket.guestEmail}</span>}</td><td>{ticket.category}</td><td>{ticket.priority}</td><td>{ticket.status}</td><td>{ticket.assignee?.name ?? "Unassigned"}</td><td><Link aria-label={`View support ticket ${ticket.subject}`} className="super-admin-view-action" href={`/super-admin/communication/support-tickets/${encodeURIComponent(ticket.id)}`}><Eye aria-hidden="true" size={15} /> View</Link> <SupportTicketActions ticketId={ticket.id} status={ticket.status} /></td></tr>)}</tbody>
             </table>
           </div>
         ) : <div className="super-admin-records-empty"><LifeBuoy size={26} /><strong>No support tickets</strong><span>Create the first ticket above.</span></div>}

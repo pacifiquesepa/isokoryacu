@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import CustomerPortalLayout from "@/components/customer/customer-portal-layout";
+import CustomerEmailVerification from "@/components/customer/customer-email-verification";
+import CustomerProfilePhoto from "@/components/customer/customer-profile-photo";
 import CustomerProfileForm from "@/components/customer/customer-profile-form";
 import { requireCustomerPageUser } from "@/lib/authorization";
 import { getCustomerProfile } from "@/lib/data-access/customer-profile";
@@ -51,8 +53,27 @@ async function CustomerProfileContent() {
         <div className="customer-account-card-heading">
           <div>
             <h2>Personal details</h2>
-            <p>Member since {dateFormat.format(profile.createdAt)}</p>
           </div>
+        </div>
+        <div className="customer-profile-overview">
+          <CustomerProfilePhoto
+            hasPhoto={Boolean(profile.profileImageMime)}
+            name={profile.name}
+          />
+          <dl className="customer-profile-facts">
+            <div>
+              <dt>Account created</dt>
+              <dd>{dateFormat.format(profile.createdAt)}</dd>
+            </div>
+            <div>
+              <dt>Email verification</dt>
+              <dd>
+                <CustomerEmailVerification
+                  verifiedAt={profile.emailVerifiedAt}
+                />
+              </dd>
+            </div>
+          </dl>
         </div>
         <dl className="customer-account-summary">
           <div>

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function ProductReportActions({
   reportId,
@@ -11,6 +12,7 @@ export default function ProductReportActions({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function review(action: "review" | "dismiss") {
     setBusy(true);
@@ -37,7 +39,6 @@ export default function ProductReportActions({
     <span className="super-admin-confirm-actions">
       <button className="super-admin-row-action" disabled={busy} onClick={() => review("review")} type="button">Mark reviewed</button>
       <button className="super-admin-row-action is-muted" disabled={busy} onClick={() => review("dismiss")} type="button">Dismiss</button>
-      {error && <span className="super-admin-row-action-error">{error}</span>}
     </span>
   );
 }

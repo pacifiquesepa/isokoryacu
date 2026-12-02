@@ -27,8 +27,18 @@ import {
 } from "lucide-react";
 import type { UserRole } from "@prisma/client";
 import type { Product } from "@/data/products";
+import { useToast, useToastStatus } from "@/components/shared/toast-provider";
 import LanguageSelector from "@/components/marketplace/language-selector";
+import StorefrontBannerSlot from "@/components/marketplace/storefront-banner-slot";
+import type { StorefrontBanner } from "@/components/marketplace/storefront-banner-slot";
 import { checkoutMessage } from "@/lib/checkout-i18n";
+import {
+  clearCustomerCart,
+  fetchCustomerCart,
+  mergeCustomerCartSnapshots,
+  parseStoredCartEntries,
+  saveCustomerCart,
+} from "@/lib/customer-cart-client";
 import {
   getCartAnalyticsSessionId,
   recordCartEvent,
@@ -90,6 +100,7 @@ export default function CheckoutFlow({
   deliverySettings,
   supportSettings,
   taxSettings,
+  checkoutBanners,
 }: {
   accounts: PaymentAccount[];
   customerName: string;
@@ -97,9 +108,13 @@ export default function CheckoutFlow({
   deliverySettings: DeliverySettings;
   supportSettings: SupportSettings;
   taxSettings: TaxSettings;
+  checkoutBanners: StorefrontBanner[];
 }) {
   const [items, setItems] = useState<CheckoutItem[]>([]);
+  const [savedForLater, setSavedForLater] = useState<CheckoutItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [accountCartReady, setAccountCartReady] = useState(false);
+  const [cartSyncWarning, setCartSyncWarning] = useState(false);
   const language = useSyncExternalStore(
     subscribeToMarketplaceLanguage,
     getMarketplaceLanguageSnapshot,
@@ -119,19 +134,36 @@ export default function CheckoutFlow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [orderId, setOrderId] = useState("");
-  const [receiptSubmitted, setReceiptSubmitted] = useState(false);
+  const [merchantSubOrders, setMerchantSubOrders] = useState<
+    { id: string; sellerName: string; subtotal: number }[]
+  >([]);
   const [receiptError, setReceiptError] = useState(false);
   const [notificationWarning, setNotificationWarning] = useState(false);
   const [merchantMessage, setMerchantMessage] = useState("");
   const [merchantSubject, setMerchantSubject] = useState("");
-  const [merchantNotice, setMerchantNotice] = useState("");
+  const cartWriteQueue = useRef<Promise<void>>(Promise.resolve());
+  const cartWriteRevision = useRef(0);
   const idempotencyRequest = useRef<{ fingerprint: string; key: string } | null>(
     null,
   );
   const isCustomer = userRole === "customer";
   const router = useRouter();
+  const notify = useToast();
+  useToastStatus(error);
   const t = (key: Parameters<typeof checkoutMessage>[1]) =>
     checkoutMessage(language, key);
+
+  useEffect(() => {
+    if (cartSyncWarning) {
+      notify(checkoutMessage(language, "cartSyncWarning"), "error");
+    }
+  }, [cartSyncWarning, language, notify]);
+
+  useEffect(() => {
+    if (notificationWarning) {
+      notify(checkoutMessage(language, "externalNotificationWarning"), "error");
+    }
+  }, [language, notificationWarning, notify]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -140,19 +172,64 @@ export default function CheckoutFlow({
   useEffect(() => {
     let active = true;
     async function loadCart() {
+      let guestCart = { entries: [] as CartEntry[], adjusted: false };
+      let guestSaved = { entries: [] as CartEntry[], adjusted: false };
       try {
-        const saved = localStorage.getItem("ilphotox-cart");
-        const entries: unknown = saved ? JSON.parse(saved) : [];
-        if (!Array.isArray(entries)) throw new Error("Invalid cart");
-        const validEntries = entries.filter(
-          (entry): entry is CartEntry =>
-            Boolean(entry) &&
-            typeof entry === "object" &&
-            typeof entry.productId === "string" &&
-            typeof entry.quantity === "number" &&
-            Number.isInteger(entry.quantity) &&
-            entry.quantity > 0,
+        guestCart = parseStoredCartEntries(
+          localStorage.getItem("ilphotox-cart"),
         );
+        guestSaved = parseStoredCartEntries(
+          localStorage.getItem("ilphotox-saved-for-later"),
+        );
+      } catch (caught) {
+        console.error("Could not read the saved checkout cart", caught);
+        if (active) setCartSyncWarning(true);
+      }
+
+      try {
+        if (isCustomer) {
+          let cart = await fetchCustomerCart();
+          if (guestCart.entries.length || guestSaved.entries.length) {
+            cart = await saveCustomerCart(
+              mergeCustomerCartSnapshots(
+                {
+                  items: cart.items.map(({ productId, quantity }) => ({
+                    productId,
+                    quantity,
+                  })),
+                  savedForLater: cart.savedForLater.map(
+                    ({ productId, quantity }) => ({ productId, quantity }),
+                  ),
+                },
+                {
+                  items: guestCart.entries,
+                  savedForLater: guestSaved.entries,
+                },
+              ),
+            );
+            try {
+              localStorage.removeItem("ilphotox-cart");
+              localStorage.removeItem("ilphotox-saved-for-later");
+            } catch (caught) {
+              console.error("Could not clear merged browser cart data", caught);
+              if (active) setCartSyncWarning(true);
+            }
+          }
+          if (!active) return;
+          setItems(
+            cart.items.map(({ product, quantity }) => ({ product, quantity })),
+          );
+          setSavedForLater(
+            cart.savedForLater.map(({ product, quantity }) => ({
+              product,
+              quantity,
+            })),
+          );
+          if (cart.removedProductIds?.length) setCartSyncWarning(true);
+          setAccountCartReady(true);
+          return;
+        }
+
         const response = await fetch("/api/products?limit=100&offset=0", {
           cache: "no-store",
         });
@@ -162,21 +239,33 @@ export default function CheckoutFlow({
           payload.products.map((product) => [product.id, product]),
         );
         if (!active) return;
-        setItems(
-          validEntries
-            .map((entry) => {
+        function restoreEntries(entries: CartEntry[], keepOutOfStock: boolean) {
+          return entries.flatMap((entry) => {
               const product = productsById.get(entry.productId);
-              if (!product) return null;
+              if (!product) return [];
+              if (
+                product.minimumPrice != null &&
+                product.maximumPrice != null
+              ) {
+                return [];
+              }
+              const stockLimit = Math.min(product.stockQuantity ?? 100, 100);
+              if (!keepOutOfStock && stockLimit < 1) return [];
               return {
                 product,
-                quantity: Math.min(entry.quantity, product.stockQuantity ?? 100),
+                quantity: keepOutOfStock
+                  ? entry.quantity
+                  : Math.min(entry.quantity, stockLimit),
               };
-            })
-            .filter((item): item is CheckoutItem => Boolean(item)),
-        );
+            });
+        }
+        setItems(restoreEntries(guestCart.entries, false));
+        setSavedForLater(restoreEntries(guestSaved.entries, true));
+        if (guestCart.adjusted || guestSaved.adjusted) setCartSyncWarning(true);
       } catch (caught) {
         if (active) {
           console.error("Could not load the checkout cart", caught);
+          setCartSyncWarning(true);
           setError(
             caught instanceof Error
               ? caught.message
@@ -191,7 +280,7 @@ export default function CheckoutFlow({
     return () => {
       active = false;
     };
-  }, []);
+  }, [isCustomer]);
 
   const subtotal = useMemo(
     () =>
@@ -201,6 +290,31 @@ export default function CheckoutFlow({
       ),
     [items],
   );
+  const merchantGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        merchantId: string;
+        merchantName: string;
+        items: CheckoutItem[];
+        subtotal: number;
+      }
+    >();
+    for (const item of items) {
+      const merchantId = item.product.ownerId ?? "marketplace";
+      const merchantName = item.product.seller;
+      const current = groups.get(merchantId) ?? {
+        merchantId,
+        merchantName,
+        items: [],
+        subtotal: 0,
+      };
+      current.items.push(item);
+      current.subtotal += item.product.price * item.quantity;
+      groups.set(merchantId, current);
+    }
+    return [...groups.values()];
+  }, [items]);
   const deliveryFee =
     fulfillment === "delivery" ? deliverySettings.deliveryFeeRwf : 0;
   const taxAmount =
@@ -295,12 +409,68 @@ export default function CheckoutFlow({
     setFulfillmentComplete(false);
   }
 
-  function persistItems(nextItems: CheckoutItem[]) {
+  useEffect(() => {
+    if (loading) return;
+    if (isCustomer) {
+      if (!accountCartReady) return;
+      const snapshot = {
+        items: items.map((item) => ({
+          productId: item.product.id,
+          quantity: item.quantity,
+        })),
+        savedForLater: savedForLater.map((item) => ({
+          productId: item.product.id,
+          quantity: item.quantity,
+        })),
+      };
+      const currentRevision = ++cartWriteRevision.current;
+      const request = cartWriteQueue.current.then(() =>
+        saveCustomerCart(snapshot),
+      );
+      cartWriteQueue.current = request.then(
+        () => undefined,
+        () => undefined,
+      );
+      void request.then(
+        (result) => {
+          if (currentRevision !== cartWriteRevision.current) return;
+          if (result.removedProductIds?.length) {
+            const removed = new Set(result.removedProductIds);
+            setItems((current) =>
+              current.filter((item) => !removed.has(item.product.id)),
+            );
+            setSavedForLater((current) =>
+              current.filter((item) => !removed.has(item.product.id)),
+            );
+            setCartSyncWarning(true);
+            return;
+          }
+          setCartSyncWarning(false);
+        },
+        (caught: unknown) => {
+          console.error("Could not save the checkout cart", caught);
+          if (currentRevision === cartWriteRevision.current) {
+            setCartSyncWarning(true);
+          }
+        },
+      );
+      return;
+    }
+
     try {
       localStorage.setItem(
         "ilphotox-cart",
         JSON.stringify(
-          nextItems.map((item) => ({
+          items.map((item) => ({
+            productId: item.product.id,
+            quantity: item.quantity,
+          })),
+        ),
+      );
+      localStorage.setItem(
+        "ilphotox-saved-for-later",
+        JSON.stringify(
+          savedForLater.map((item) => ({
             productId: item.product.id,
             quantity: item.quantity,
           })),
@@ -308,12 +478,9 @@ export default function CheckoutFlow({
       );
     } catch (caught) {
       console.error("Could not save the checkout cart", caught);
+      window.setTimeout(() => setCartSyncWarning(true), 0);
     }
-  }
-
-  useEffect(() => {
-    if (!loading) persistItems(items);
-  }, [items, loading]);
+  }, [accountCartReady, isCustomer, items, loading, savedForLater]);
 
   function useMyLocation() {
     setError("");
@@ -413,7 +580,14 @@ export default function CheckoutFlow({
       });
       const payload = (await response.json().catch(() => null)) as
         | {
-            order?: { id: string };
+            order?: {
+              id: string;
+              merchantSubOrders?: {
+                id: string;
+                sellerName: string;
+                subtotal: number;
+              }[];
+            };
             error?: string;
             notificationDelivery?: {
               delivery?: { failed: number; unavailable: number } | null;
@@ -428,6 +602,8 @@ export default function CheckoutFlow({
 
       createdOrderId = payload.order.id;
       setOrderId(payload.order.id);
+      notify(t("orderPlaced"), "success");
+      setMerchantSubOrders(payload.order.merchantSubOrders ?? []);
       setNotificationWarning(
         Boolean(
           payload.notificationDelivery?.warning ||
@@ -436,9 +612,20 @@ export default function CheckoutFlow({
         ),
       );
       try {
+        if (isCustomer) {
+          const clearRequest = cartWriteQueue.current.then(() =>
+            clearCustomerCart(),
+          );
+          cartWriteQueue.current = clearRequest.then(
+            () => undefined,
+            () => undefined,
+          );
+          await clearRequest;
+        }
         localStorage.removeItem("ilphotox-cart");
       } catch (caught) {
         console.error("Could not clear the saved cart after order creation", caught);
+        setCartSyncWarning(true);
       }
       resetCartAnalyticsSessionId();
       setItems([]);
@@ -469,7 +656,7 @@ export default function CheckoutFlow({
             );
             return;
           }
-          setReceiptSubmitted(true);
+          notify(t("receiptSubmitted"), "success");
         }
       }
     } catch (caught) {
@@ -485,7 +672,6 @@ export default function CheckoutFlow({
   }
 
   async function messageMerchant(ownerId: string, merchantName: string) {
-    setMerchantNotice("");
     if (!isCustomer) {
       router.push("/login?callbackUrl=%2Fcheckout");
       return;
@@ -508,14 +694,15 @@ export default function CheckoutFlow({
       if (!response.ok) {
         throw new Error(payload?.error || "Message could not be sent.");
       }
-      setMerchantNotice(`${t("messageSent")} ${merchantName}`);
+      notify(`${t("messageSent")} ${merchantName}`, "success");
       setMerchantMessage("");
       setMerchantSubject("");
     } catch (caught) {
-      setMerchantNotice(
+      notify(
         caught instanceof Error
           ? caught.message
           : "Message could not be sent.",
+        "error",
       );
     }
   }
@@ -530,13 +717,22 @@ export default function CheckoutFlow({
         <span><CheckCircle2 size={34} /></span>
         <h1>{t("orderPlaced")}</h1>
         <p>{t("orderNumber")} #{orderId.slice(-8).toUpperCase()}</p>
-        {receiptSubmitted && <p>{t("receiptSubmitted")}</p>}
-        {notificationWarning && (
-          <p role="status">{t("externalNotificationWarning")}</p>
+        {merchantSubOrders.length > 0 && (
+          <div className="checkout-order-suborders">
+            <strong>Shop sub-orders</strong>
+            <ul>
+              {merchantSubOrders.map((subOrder) => (
+                <li key={subOrder.id}>
+                  {subOrder.sellerName} · #{subOrder.id.slice(-8).toUpperCase()} ·{" "}
+                  {formatMoney(subOrder.subtotal)}
+                </li>
+              ))}
+            </ul>
+            <p>One payment covers all sub-orders.</p>
+          </div>
         )}
         {receiptError && (
-          <div className="checkout-error" role="alert">
-            <p>{error || t("receiptFailed")}</p>
+          <div className="checkout-error">
             <Link href={`/orders/${encodeURIComponent(orderId)}`}>
               {t("retryReceiptOnOrder")}
             </Link>
@@ -605,6 +801,8 @@ export default function CheckoutFlow({
           />
         </nav>
       </header>
+
+      <StorefrontBannerSlot banners={checkoutBanners} placement="checkout" />
 
       <div className="checkout-layout">
         <form className="checkout-main" onSubmit={submitOrder}>
@@ -907,7 +1105,6 @@ export default function CheckoutFlow({
                     />
                   </label>
                 </div>
-                {merchantNotice && <p role="status">{merchantNotice}</p>}
               </section>
 
               <section className="checkout-card checkout-notification-preferences">
@@ -920,9 +1117,6 @@ export default function CheckoutFlow({
             </>
           )}
 
-          {error && !orderId && (
-            <p className="checkout-error" role="alert">{error}</p>
-          )}
           <button
             className="checkout-submit"
             disabled={
@@ -995,6 +1189,20 @@ export default function CheckoutFlow({
               </div>
             </article>
           ))}
+          {merchantGroups.length > 1 && (
+            <section className="checkout-merchant-suborders" aria-label="Merchant sub-orders">
+              <h3>One checkout · sub-orders by merchant</h3>
+              {merchantGroups.map((group) => (
+                <div className="checkout-merchant-suborder" key={group.merchantId}>
+                  <div>
+                    <strong>{group.merchantName}</strong>
+                    <span>{group.items.reduce((sum, item) => sum + item.quantity, 0)} item(s)</span>
+                  </div>
+                  <strong>{formatMoney(group.subtotal)}</strong>
+                </div>
+              ))}
+            </section>
+          )}
           <div className="checkout-summary-total">
             <span>{t("subtotal")}</span>
             <strong>{formatMoney(subtotal)}</strong>

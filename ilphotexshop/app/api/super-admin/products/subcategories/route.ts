@@ -14,6 +14,7 @@ import {
 } from "@/lib/validation/products";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { invalidateSuperAdminRecordLists } from "@/lib/super-admin-cache-tags";
 
 function subcategoryConflictResponse(error: unknown) {
   if (error instanceof ProductSubcategoryInUseError) {
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
     const body = await parseJsonRequest(request, createProductSubcategorySchema);
     if (!body.success) return body.response;
     const subcategory = await upsertProductSubcategory(body.data);
+    invalidateSuperAdminRecordLists();
     return Response.json(subcategory);
   } catch (error) {
     const conflict = subcategoryConflictResponse(error);
@@ -67,6 +69,7 @@ export async function PUT(request: Request) {
     }
     const subcategory = await upsertProductSubcategory(body.data);
     if (!subcategory) return Response.json({ error: "Subcategory not found" }, { status: 404 });
+    invalidateSuperAdminRecordLists();
     return Response.json(subcategory);
   } catch (error) {
     const conflict = subcategoryConflictResponse(error);
@@ -88,6 +91,7 @@ export async function PATCH(request: Request) {
     if (!body.success) return body.response;
     const changed = await setProductSubcategoryStatus(body.data.id, body.data.isActive);
     if (!changed) return Response.json({ error: "Subcategory not found" }, { status: 404 });
+    invalidateSuperAdminRecordLists();
     return Response.json(body.data);
   } catch (error) {
     return apiErrorResponse(error, "Failed to update subcategory", "Subcategory could not be updated");
@@ -104,6 +108,7 @@ export async function DELETE(request: Request) {
     if (!body.success) return body.response;
     const deleted = await deleteProductSubcategory(body.data.id);
     if (!deleted) return Response.json({ error: "Subcategory not found" }, { status: 404 });
+    invalidateSuperAdminRecordLists();
     return new Response(null, { status: 204 });
   } catch (error) {
     const conflict = subcategoryConflictResponse(error);

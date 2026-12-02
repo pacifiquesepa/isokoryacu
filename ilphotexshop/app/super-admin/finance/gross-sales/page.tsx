@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { ArrowLeft, TrendingUp } from "lucide-react";
 import { getSuperAdminFinancialOverview } from "@/lib/data-access/super-admin-finance";
 import { resolveAnalyticsDateRange } from "@/lib/validation/super-admin-analytics";
@@ -35,6 +36,7 @@ export default async function SuperAdminGrossSalesPage({
 }: {
   searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
 }) {
+  await connection();
   const params = await searchParams;
   const { range, error } = resolveAnalyticsDateRange(params.from, params.to);
   const overview = await getSuperAdminFinancialOverview(

@@ -7,6 +7,8 @@ import {
   createAuditChanges,
   recordMerchantActivityAudit,
 } from "@/lib/data-access/merchant-activity-audit";
+import { createCustomerWishlistAlerts } from "@/lib/data-access/customer-wishlist-alerts";
+import { dispatchCustomerWishlistAlertEmailsSafely } from "@/lib/notifications/order-notification-delivery";
 import { productIdSchema } from "@/lib/validation/products";
 
 const discountSchema = z.object({
@@ -18,7 +20,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const merchant = await requireMerchantWorkspaceUser("products.manage");
+    const merchant = await requireMerchantWorkspaceUser("marketing.manage");
     const { id } = await context.params;
     const parsedId = productIdSchema.safeParse(id);
     if (!parsedId.success) {
@@ -52,6 +54,14 @@ export async function PATCH(
           ? { price: product.previousPrice ?? product.price, previousPrice: null }
           : { previousPrice: product.previousPrice ?? product.price, price: body.data.salePrice },
       });
+      const shouldDispatchWishlistEmails =
+        updated.price !== product.price
+          ? await createCustomerWishlistAlerts(transaction, {
+              productId: product.id,
+              previousPrice: product.price,
+              currentPrice: updated.price,
+            })
+          : false;
       if (
         updated.price !== product.price ||
         updated.previousPrice !== product.previousPrice
@@ -73,7 +83,11 @@ export async function PATCH(
           },
         });
       }
-      return { type: "updated" as const, updated };
+      return {
+        type: "updated" as const,
+        updated,
+        shouldDispatchWishlistEmails,
+      };
     });
     if (result.type === "missing") {
       return Response.json({ error: "Product not found" }, { status: 404 });
@@ -89,6 +103,9 @@ export async function PATCH(
         { error: "Quote-only products cannot have discounts" },
         { status: 409 },
       );
+    }
+    if (result.shouldDispatchWishlistEmails) {
+      await dispatchCustomerWishlistAlertEmailsSafely();
     }
     return Response.json({
       id: result.updated.id,

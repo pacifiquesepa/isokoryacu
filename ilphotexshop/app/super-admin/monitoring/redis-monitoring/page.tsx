@@ -122,7 +122,8 @@ export default async function RedisMonitoringPage() {
         <p className="super-admin-data-note" role="note">
           Outbox counts come from PostgreSQL; Vercel Queue delivery depth is not
           exposed by this page. Memory and historical performance metrics are not
-          collected here. See{" "}
+          collected here. Connection, latency, and worker status are live
+          snapshots, not saved monitoring records. See{" "}
           <Link href="/super-admin/monitoring/system-health">System Health</Link>{" "}
           for the combined application and database checks.
         </p>

@@ -1,21 +1,28 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import MerchantCustomRoleManager from "@/components/merchant/custom-role-manager";
+import { useToastStatus } from "@/components/shared/toast-provider";
 import MerchantTableExportActions, {
   type MerchantTableExportRecord,
 } from "@/components/merchant/merchant-table-export-actions";
 import {
+  getMerchantStaffRoleLabel,
+  getMerchantStaffRolePermissions,
   isMerchantPermission,
   MERCHANT_PERMISSION_LABELS,
+  MERCHANT_STAFF_ROLE_PRESETS,
+  legacyMerchantPermissions,
+  legacyPermissionFlags,
 } from "@/lib/merchant-permissions";
+import type { MerchantStaffRole } from "@prisma/client";
 
 type UserOption = { id: string; name: string; email: string };
 type CustomRole = { id: string; name: string; permissions: string[]; _count: { assignments: number; invitations: number } };
 type StaffRow = {
   id: string;
-  role: "owner" | "manager" | "operations" | "support" | "finance";
+  role: MerchantStaffRole;
   status: "active" | "inactive";
   canManageProducts: boolean;
   canManageOrders: boolean;
@@ -25,6 +32,10 @@ type StaffRow = {
   customRole: { id: string; name: string; permissions: string[] } | null;
   user: { id: string; name: string; email: string };
 };
+
+function isLegacyStaffRole(role: MerchantStaffRole) {
+  return ["manager", "operations", "support", "finance"].includes(role);
+}
 
 export default function MerchantStaffManager({
   availableUsers,
@@ -43,14 +54,47 @@ export default function MerchantStaffManager({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
+  const assignableRolePresets = MERCHANT_STAFF_ROLE_PRESETS.filter((preset) =>
+    (getMerchantStaffRolePermissions(preset.role) ?? []).every((permission) =>
+      grantablePermissions.includes(permission),
+    ),
+  );
   const assignableCustomRoles = customRoles.filter((role) =>
     role.permissions.every((permission) => grantablePermissions.includes(permission)),
   );
+  const defaultRole: string =
+    assignableRolePresets[0]?.role ??
+    (isWorkspaceOwner
+      ? "owner"
+      : assignableCustomRoles[0]
+        ? `custom:${assignableCustomRoles[0].id}`
+        : "customer_support");
+  const defaultRolePermissions = defaultRole.startsWith("custom:")
+    ? null
+    : getMerchantStaffRolePermissions(defaultRole as MerchantStaffRole);
+  const defaultRoleCustom = defaultRole.startsWith("custom:")
+    ? assignableCustomRoles.find((role) => `custom:${role.id}` === defaultRole)
+    : null;
+  const defaultRoleFlags = defaultRole === "owner"
+    ? {
+        canManageProducts: true,
+        canManageOrders: true,
+        canManageStaff: true,
+        canManageFinancialProfile: true,
+      }
+    : defaultRolePermissions
+      ? legacyPermissionFlags(defaultRolePermissions)
+      : { canManageProducts: false, canManageOrders: false, canManageStaff: false, canManageFinancialProfile: false };
+  const hasAssignableRole =
+    isWorkspaceOwner ||
+    assignableRolePresets.length > 0 ||
+    assignableCustomRoles.length > 0;
   const exportRecords: MerchantTableExportRecord[] = rows.map((staff) => ({
     title: staff.user.name,
     fields: [
       { label: "Email", value: staff.user.email },
-      { label: "Role", value: staff.customRole?.name ?? staff.role },
+      { label: "Role", value: staff.customRole?.name ?? getMerchantStaffRoleLabel(staff.role) },
       { label: "Status", value: staff.status },
       {
         label: "Permissions",
@@ -75,27 +119,56 @@ export default function MerchantStaffManager({
     selectedRole: string,
     form: HTMLFormElement,
   ) {
+    const role = selectedRole as MerchantStaffRole;
+    const documentedPermissions = getMerchantStaffRolePermissions(role);
     const permissionFieldset = form.querySelector("fieldset");
     if (permissionFieldset instanceof HTMLFieldSetElement) {
-      permissionFieldset.disabled = selectedRole.startsWith("custom:");
+      permissionFieldset.disabled =
+        selectedRole.startsWith("custom:") || Boolean(documentedPermissions);
+    }
+    const summary = form.querySelector<HTMLElement>("[data-role-permission-summary]");
+    const selectedCustomRole = customRoles.find(
+      (customRole) => `custom:${customRole.id}` === selectedRole,
+    );
+    if (summary) {
+      summary.textContent =
+        documentedPermissions
+          ?.map((permission) => MERCHANT_PERMISSION_LABELS[permission])
+          .join(", ") ??
+        selectedCustomRole?.permissions
+          .filter(isMerchantPermission)
+          .map((permission) => MERCHANT_PERMISSION_LABELS[permission])
+          .join(", ") ??
+        "";
     }
     if (selectedRole.startsWith("custom:")) return;
-    const role = selectedRole as StaffRow["role"];
-    const presets: Record<StaffRow["role"], [boolean, boolean, boolean, boolean]> = {
+    const legacyPresets: Partial<
+      Record<MerchantStaffRole, [boolean, boolean, boolean, boolean]>
+    > = {
       owner: [true, true, true, true],
       manager: [true, true, true, false],
       operations: [true, true, false, false],
       support: [false, false, false, false],
       finance: [false, false, false, true],
     };
-    const [products, orders, staff, finance] = presets[role];
-    const checkboxes = [
-      ["canManageProducts", products],
-      ["canManageOrders", orders],
-      ["canManageStaff", staff],
-      ["canManageFinancialProfile", finance],
-    ] as const;
-    for (const [name, checked] of checkboxes) {
+    const defaultFlags = {
+      canManageProducts: false,
+      canManageOrders: false,
+      canManageStaff: false,
+      canManageFinancialProfile: false,
+    };
+    const legacyFlags = legacyPresets[role];
+    const flags = documentedPermissions
+      ? legacyPermissionFlags(documentedPermissions)
+      : legacyFlags
+        ? {
+            canManageProducts: legacyFlags[0],
+            canManageOrders: legacyFlags[1],
+            canManageStaff: legacyFlags[2],
+            canManageFinancialProfile: legacyFlags[3],
+          }
+        : legacyPermissionFlags(legacyMerchantPermissions(defaultFlags, role));
+    for (const [name, checked] of Object.entries(flags)) {
       const input = form.elements.namedItem(name);
       if (input instanceof HTMLInputElement) input.checked = checked;
     }
@@ -181,8 +254,17 @@ export default function MerchantStaffManager({
 
   return (
     <div>
-      <MerchantCustomRoleManager grantablePermissions={grantablePermissions} roles={customRoles} />
-      {availableUsers.length > 0 && (
+      <div className="merchant-staff-shortcuts">
+        <Link className="merchant-secondary-action" href="/merchant/staff/roles">Roles &amp; Permissions</Link>
+        <Link className="merchant-secondary-action" href="/merchant/staff/roles/custom">Custom Role Builder</Link>
+        <Link className="merchant-secondary-action" href="/merchant/staff/invitations/new">Invite Staff</Link>
+        <Link className="merchant-secondary-action" href="/merchant/staff/activity">Staff Activity History</Link>
+      </div>
+      {availableUsers.length > 0 && !hasAssignableRole && (
+        <p role="status">You do not have a staff role whose permissions you can grant.</p>
+      )}
+      {availableUsers.length > 0 &&
+      hasAssignableRole && (
         <section className="merchant-panel merchant-form-panel">
           <div className="merchant-panel-heading">
             <div>
@@ -191,7 +273,7 @@ export default function MerchantStaffManager({
             </div>
           </div>
           <form
-            className="merchant-form-grid"
+            className="merchant-form-grid merchant-staff-form"
             onSubmit={(event) => saveAssignment(event)}
           >
             <label>
@@ -207,21 +289,33 @@ export default function MerchantStaffManager({
             </label>
             <label>
               Role
-              <select name="role" defaultValue="support" onChange={(event) => applyRolePreset(event.target.value, event.currentTarget.form!)}>
+              <select
+                name="role"
+                defaultValue={defaultRole}
+                onChange={(event) => applyRolePreset(event.target.value, event.currentTarget.form!)}
+              >
                 {isWorkspaceOwner && <option value="owner">Shop owner</option>}
-                <option value="manager">Shop manager</option>
-                <option value="operations">Operations</option>
-                <option value="support">Customer support</option>
-                <option value="finance">Accountant</option>
+                {assignableRolePresets.map((preset) => (
+                  <option key={preset.role} value={preset.role}>{preset.label}</option>
+                ))}
                 {assignableCustomRoles.map((role) => <option key={role.id} value={`custom:${role.id}`}>{role.name} (custom)</option>)}
               </select>
             </label>
-            <fieldset>
+            <fieldset disabled={Boolean(defaultRolePermissions) || Boolean(defaultRoleCustom)}>
               <legend>Permissions</legend>
-              <label><input name="canManageProducts" type="checkbox" /> Manage products</label>
-              <label><input name="canManageOrders" type="checkbox" /> Manage orders</label>
-              <label><input name="canManageStaff" type="checkbox" /> Manage staff</label>
-              <label><input name="canManageFinancialProfile" type="checkbox" /> Manage financial profile</label>
+              <p data-role-permission-summary>
+                {defaultRolePermissions
+                  ?.map((permission) => MERCHANT_PERMISSION_LABELS[permission])
+                  .join(", ") ??
+                  defaultRoleCustom?.permissions
+                    .filter(isMerchantPermission)
+                    .map((permission) => MERCHANT_PERMISSION_LABELS[permission])
+                    .join(", ")}
+              </p>
+              <label><input defaultChecked={defaultRoleFlags.canManageProducts} name="canManageProducts" type="checkbox" /> Manage products</label>
+              <label><input defaultChecked={defaultRoleFlags.canManageOrders} name="canManageOrders" type="checkbox" /> Manage orders</label>
+              <label><input defaultChecked={defaultRoleFlags.canManageStaff} name="canManageStaff" type="checkbox" /> Manage staff</label>
+              <label><input defaultChecked={defaultRoleFlags.canManageFinancialProfile} name="canManageFinancialProfile" type="checkbox" /> Manage financial profile</label>
             </fieldset>
             <button className="merchant-primary-action" disabled={busy} type="submit">
               {busy ? "Saving…" : "Add staff"}
@@ -237,6 +331,53 @@ export default function MerchantStaffManager({
         />
       )}
 
+      {rows.length > 0 && (
+        <section className="merchant-panel merchant-dashboard-section">
+          <div className="merchant-panel-heading">
+            <div>
+              <h2>Staff directory</h2>
+              <p>Account, role, and workspace access for your team.</p>
+            </div>
+          </div>
+          <div className="merchant-table-wrap">
+            <table className="merchant-table">
+              <thead>
+                <tr>
+                  <th scope="col">Staff member</th>
+                  <th scope="col">Role</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((staff) => (
+                  <tr key={staff.id}>
+                    <td>
+                      <strong>{staff.user.name}</strong>
+                      <small>{staff.user.email}</small>
+                    </td>
+                    <td>{staff.customRole?.name ?? getMerchantStaffRoleLabel(staff.role)}</td>
+                    <td>
+                      <span className={`merchant-status is-${staff.status}`}>
+                        {staff.status}
+                      </span>
+                    </td>
+                    <td>
+                      <Link
+                        className="merchant-table-action"
+                        href={`/merchant/staff/${encodeURIComponent(staff.id)}`}
+                      >
+                        View
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {rows.map((staff) => (
         <section className="merchant-panel merchant-form-panel" key={staff.id}>
           <div className="merchant-panel-heading">
@@ -249,22 +390,39 @@ export default function MerchantStaffManager({
             </span>
           </div>
           <form
-            className="merchant-form-grid"
+            className="merchant-form-grid merchant-staff-form"
             onSubmit={(event) => saveAssignment(event, staff)}
           >
             <label>
               Role
               <select defaultValue={staff.customRoleId ? `custom:${staff.customRoleId}` : staff.role} name="role" onChange={(event) => applyRolePreset(event.target.value, event.currentTarget.form!)}>
                 {(isWorkspaceOwner || staff.role === "owner") && <option disabled={!isWorkspaceOwner} value="owner">Shop owner</option>}
-                <option value="manager">Shop manager</option>
-                <option value="operations">Operations</option>
-                <option value="support">Customer support</option>
-                <option value="finance">Accountant</option>
+                {assignableRolePresets.map((preset) => <option key={preset.role} value={preset.role}>{preset.label}</option>)}
+                {MERCHANT_STAFF_ROLE_PRESETS.some((preset) => preset.role === staff.role) &&
+                !assignableRolePresets.some((preset) => preset.role === staff.role) && (
+                  <option value={staff.role}>{getMerchantStaffRoleLabel(staff.role)} (current)</option>
+                )}
+                {isLegacyStaffRole(staff.role) && (
+                  <option value={staff.role}>{getMerchantStaffRoleLabel(staff.role)}</option>
+                )}
+                {staff.customRole && !assignableCustomRoles.some((role) => role.id === staff.customRoleId) && (
+                  <option value={`custom:${staff.customRole.id}`}>{staff.customRole.name} (current)</option>
+                )}
                 {assignableCustomRoles.map((role) => <option key={role.id} value={`custom:${role.id}`}>{role.name} (custom)</option>)}
               </select>
             </label>
-            <fieldset disabled={Boolean(staff.customRole)}>
+            <fieldset
+              disabled={
+                Boolean(staff.customRole) ||
+                Boolean(getMerchantStaffRolePermissions(staff.role))
+              }
+            >
               <legend>{staff.customRole ? `${staff.customRole.name} permissions` : "Permissions"}</legend>
+              <p data-role-permission-summary>
+                {getMerchantStaffRolePermissions(staff.role)
+                  ?.map((permission) => MERCHANT_PERMISSION_LABELS[permission])
+                  .join(", ")}
+              </p>
               {staff.customRole
                 ? <p>{staff.customRole.permissions
                     .filter(isMerchantPermission)
@@ -294,8 +452,6 @@ export default function MerchantStaffManager({
           </form>
         </section>
       ))}
-      {error && <p className="merchant-form-error" role="alert">{error}</p>}
-      {notice && <p className="merchant-form-success" role="status">{notice}</p>}
     </div>
   );
 }

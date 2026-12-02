@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import {
   createCustomerOrder,
   IdempotencyKeyReuseError,
@@ -20,6 +22,10 @@ import {
   idempotencyKeySchema,
   listOrdersQuerySchema,
 } from "@/lib/validation/orders";
+import {
+  CAMPAIGN_ATTRIBUTION_COOKIE,
+  verifyCampaignAttributionToken,
+} from "@/lib/marketing/campaign-attribution";
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
@@ -73,22 +79,43 @@ export async function POST(request: Request) {
     const body = await parseJsonRequest(request, createOrderSchema);
     if (!body.success) return body.response;
 
+    const cookieStore = await cookies();
+    const attributionToken = cookieStore.get(
+      CAMPAIGN_ATTRIBUTION_COOKIE,
+    )?.value;
+    const attributedCampaignId =
+      verifyCampaignAttributionToken(attributionToken) ?? undefined;
     const result = await createCustomerOrder(
       customer.id,
       idempotencyKey.data,
       body.data,
+      attributedCampaignId,
     );
     const notificationDelivery = await dispatchOrderNotificationsSafely(
       result.order.id,
       "placed",
     );
-    return Response.json(
+    const response = NextResponse.json(
       { order: result.order, replayed: result.replayed, notificationDelivery },
       {
         status: result.replayed ? 200 : 201,
         headers: { "Cache-Control": "no-store" },
       },
     );
+    if (
+      attributionToken &&
+      (!attributedCampaignId ||
+        result.replayed ||
+        result.campaignConversionRecorded)
+    ) {
+      response.cookies.set(CAMPAIGN_ATTRIBUTION_COOKIE, "", {
+        maxAge: 0,
+        path: "/",
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+      });
+    }
+    return response;
   } catch (error) {
     if (error instanceof OrderInventoryUnavailableError) {
       return Response.json({ error: "Product stock is unavailable" }, { status: 409 });

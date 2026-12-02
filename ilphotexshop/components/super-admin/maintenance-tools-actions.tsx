@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function MaintenanceToolsActions({
   maintenanceEnabled,
@@ -14,6 +15,7 @@ export default function MaintenanceToolsActions({
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function run(action: "scheduled-publish" | "maintenance-enable" | "maintenance-disable") {
     setBusy(action);
@@ -69,8 +71,6 @@ export default function MaintenanceToolsActions({
           {busy === "maintenance-enable" ? "Enabling…" : "Enable maintenance mode"}
         </button>
       )}
-      {error && <p className="is-error" role="alert">{error}</p>}
-      {notice && <p className="is-success" role="status">{notice}</p>}
       {!scheduledPublishConfigured && (
         <p className="super-admin-data-note" role="note">
           Scheduled publishing requires NEXTAUTH_URL and CRON_SECRET of at least 32 characters.

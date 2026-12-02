@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Activity, Database, Server, Zap } from "lucide-react";
 import { getSuperAdminSystemHealth } from "@/lib/data-access/super-admin-system-health";
 
@@ -13,7 +14,15 @@ const dateFormat = new Intl.DateTimeFormat("en-RW", {
   timeZone: "UTC",
 });
 
-export default async function SystemHealthPage() {
+export default function SystemHealthPage() {
+  return (
+    <Suspense fallback={<div className="super-admin-loading">Checking system health…</div>}>
+      <SystemHealthContent />
+    </Suspense>
+  );
+}
+
+async function SystemHealthContent() {
   const { checkedAt, database, redis } = await getSuperAdminSystemHealth();
   const databaseAvailable = database.status === "connected";
   const redisLabel =
@@ -106,6 +115,10 @@ export default async function SystemHealthPage() {
             Redis is not configured. Production rate-limited requests will be rejected until it is configured.
           </p>
         )}
+        <p className="super-admin-data-note" role="note">
+          These connectivity results are a live snapshot, not saved health
+          history. Revisiting this page runs new checks.
+        </p>
       </section>
     </div>
   );

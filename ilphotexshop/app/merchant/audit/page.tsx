@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { ReceiptText } from "lucide-react";
 import MerchantTableExportActions, {
@@ -6,6 +7,7 @@ import MerchantTableExportActions, {
 } from "@/components/merchant/merchant-table-export-actions";
 import { getMerchantAuditData } from "@/lib/data-access/merchant-portal";
 import { requireMerchantWorkspacePermission } from "@/lib/authorization";
+import MerchantLoadingState from "@/components/merchant/loading-state";
 
 export const metadata: Metadata = { title: "Audit Logs | Merchant portal" };
 const dateFormat = new Intl.DateTimeFormat("en-RW", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
@@ -91,7 +93,19 @@ function AuditPagination({
   );
 }
 
-export default async function MerchantAuditPage({
+export default function MerchantAuditPage({
+  searchParams,
+}: {
+  searchParams: Promise<MerchantAuditSearchParams>;
+}) {
+  return (
+    <Suspense fallback={<MerchantLoadingState />}>
+      <MerchantAuditContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function MerchantAuditContent({
   searchParams,
 }: {
   searchParams: Promise<MerchantAuditSearchParams>;
@@ -209,9 +223,26 @@ export default async function MerchantAuditPage({
     ],
   }));
   return (
-    <div className="merchant-page">
-      <div className="merchant-page-heading"><div><div className="merchant-breadcrumb">Workspace / Audit Logs</div><h1>Audit Logs</h1><p>Product, shop, settings, staff, security, device, inventory and payout history for this merchant workspace.</p></div></div>
-      <section className="merchant-panel merchant-dashboard-section">
+    <div className="merchant-page" id="all-activities">
+      <div className="merchant-page-heading"><div><div className="merchant-breadcrumb">Workspace / Audit Logs</div><h1>Audit Logs</h1><p>Read-only activity history for this merchant workspace.</p></div></div>
+      <nav aria-label="Audit log sections" className="merchant-filter-tabs merchant-audit-tabs">
+        <Link href="/merchant/audit#all-activities">All Activities</Link>
+        <Link href="/merchant/audit#login-history">Login History</Link>
+        <Link href="/merchant/audit#product-activities">Product Activities</Link>
+        <Link href="/merchant/audit#order-activities">Order Activities</Link>
+        <Link href="/merchant/audit#financial-activities">Financial Activities</Link>
+        <Link href="/merchant/audit#staff-activities">Staff Activities</Link>
+        <Link href="/merchant/audit#settings-activities">Settings Changes</Link>
+        <Link href="/merchant/audit#active-sessions">Active Sessions</Link>
+        <Link href="/merchant/audit#recognized-devices">Recognized Devices</Link>
+      </nav>
+      <section aria-label="Audit summary" className="merchant-metrics">
+        <article className="merchant-metric-card is-blue"><span className="merchant-metric-top">Activity records</span><strong>{data.activityEventsTotal}</strong></article>
+        <article className="merchant-metric-card is-purple"><span className="merchant-metric-top">Login records</span><strong>{data.loginEventsTotal}</strong></article>
+        <article className="merchant-metric-card is-green"><span className="merchant-metric-top">Active sessions</span><strong>{data.sessions.filter((session) => !session.isRevoked).length}</strong></article>
+        <article className="merchant-metric-card is-yellow"><span className="merchant-metric-top">Order timeline events</span><strong>{data.orderEvents.length}</strong></article>
+      </section>
+      <section className="merchant-panel merchant-dashboard-section" id="login-history">
         <div className="merchant-panel-heading"><div><h2><ReceiptText size={18} /> Login history</h2><p>Sign-ins for the owner and all current or former staff accounts.</p></div></div>
         {data.loginEvents.length ? (
           <>
@@ -221,7 +252,7 @@ export default async function MerchantAuditPage({
         ) : <div className="merchant-empty-state">No login events recorded.</div>}
         <AuditPagination page={data.loginPage} total={data.loginEventsTotal} pageSize={data.pageSize} pageKey="login" pageValues={pageValues} />
       </section>
-      <section className="merchant-panel merchant-dashboard-section">
+      <section className="merchant-panel merchant-dashboard-section" id="active-sessions">
         <div className="merchant-panel-heading"><div><h2>Account sessions</h2><p>Current and revoked sessions, including sign-in and last-active times.</p></div></div>
         {data.sessions.length ? (
           <>
@@ -231,7 +262,7 @@ export default async function MerchantAuditPage({
         ) : <div className="merchant-empty-state">No sessions recorded.</div>}
         <AuditPagination page={data.sessionPage} total={data.sessionsTotal} pageSize={data.pageSize} pageKey="sessions" pageValues={pageValues} />
       </section>
-      <section className="merchant-panel merchant-dashboard-section">
+      <section className="merchant-panel merchant-dashboard-section" id="recognized-devices">
         <div className="merchant-panel-heading"><div><h2>Recognized devices</h2><p>Known devices, trust/block status, and last seen locations.</p></div></div>
         {data.devices.length ? (
           <>
@@ -241,17 +272,64 @@ export default async function MerchantAuditPage({
         ) : <div className="merchant-empty-state">No recognized devices recorded.</div>}
         <AuditPagination page={data.devicePage} total={data.devicesTotal} pageSize={data.pageSize} pageKey="devices" pageValues={pageValues} />
       </section>
-      <section className="merchant-panel merchant-dashboard-section">
-        <div className="merchant-panel-heading"><div><h2>Product, shop and settings activity</h2><p>Successful changes are recorded with the acting account and affected fields.</p></div></div>
-        {data.activityEvents.length ? (
+      <section className="merchant-panel merchant-dashboard-section" id="product-activities">
+        <div className="merchant-panel-heading"><div><h2>Product and shop activity</h2><p>Successful product and shop changes with the acting account and affected fields.</p></div></div>
+        {data.activityEvents.filter((event) => event.entityType === "product" || event.entityType === "shop").length ? (
           <>
-            <MerchantTableExportActions records={activityExport} title="Product, shop and settings activity" />
-            <div className="merchant-table-wrap"><table className="merchant-table"><thead><tr><th>Time</th><th>Area</th><th>Record</th><th>Action</th><th>Changed fields</th><th>Actor</th></tr></thead><tbody>{data.activityEvents.map((event) => <tr key={event.id}><td>{dateFormat.format(event.createdAt)}</td><td>{event.entityType}</td><td>{event.entityLabel}</td><td>{event.action.replaceAll("_", " ")}</td><td>{getChangedFields(event.details)}</td><td>{event.actor.name}<small>{event.actor.email}</small></td></tr>)}</tbody></table></div>
+            <div className="merchant-table-wrap"><table className="merchant-table"><thead><tr><th>Time</th><th>Area</th><th>Record</th><th>Action</th><th>Changed fields</th><th>Actor</th></tr></thead><tbody>{data.activityEvents.filter((event) => event.entityType === "product" || event.entityType === "shop").map((event) => <tr key={event.id}><td>{dateFormat.format(event.createdAt)}</td><td>{event.entityType}</td><td>{event.entityLabel}</td><td>{event.action.replaceAll("_", " ")}</td><td>{getChangedFields(event.details)}</td><td>{event.actor.name}<small>{event.actor.email}</small></td></tr>)}</tbody></table></div>
           </>
-        ) : <div className="merchant-empty-state">No product, shop or settings changes recorded yet.</div>}
+        ) : <div className="merchant-empty-state">No product or shop changes recorded yet.</div>}
         <AuditPagination page={data.activityPage} total={data.activityEventsTotal} pageSize={data.pageSize} pageKey="activity" pageValues={pageValues} />
       </section>
-      <section className="merchant-panel merchant-dashboard-section">
+      <section className="merchant-panel merchant-dashboard-section" id="settings-activities">
+        <div className="merchant-panel-heading"><div><h2>Settings changes</h2><p>Notification, profile, password, two-factor and preference activity.</p></div></div>
+        {data.activityEvents.filter((event) => ["settings", "security", "session", "device"].includes(event.entityType)).length ? (
+          <div className="merchant-table-wrap">
+            <table className="merchant-table">
+              <thead><tr><th>Time</th><th>Area</th><th>Record</th><th>Action</th><th>Changed fields</th><th>Actor</th></tr></thead>
+              <tbody>
+                {data.activityEvents.filter((event) => ["settings", "security", "session", "device"].includes(event.entityType)).map((event) => (
+                  <tr key={event.id}>
+                    <td>{dateFormat.format(event.createdAt)}</td>
+                    <td>{event.entityType}</td>
+                    <td>{event.entityLabel}</td>
+                    <td>{event.action.replaceAll("_", " ")}</td>
+                    <td>{getChangedFields(event.details)}</td>
+                    <td>{event.actor.name}<small>{event.actor.email}</small></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="merchant-empty-state">No settings or security changes recorded yet.</div>
+        )}
+      </section>
+      <section className="merchant-panel merchant-dashboard-section" id="order-activities">
+        <div className="merchant-panel-heading"><div><h2>Order activities</h2><p>Recorded changes for orders and fulfillment handled by this merchant workspace.</p></div></div>
+        {data.orderEvents.length ? (
+          <div className="merchant-table-wrap">
+            <table className="merchant-table">
+              <thead><tr><th>Time</th><th>Order</th><th>Event</th><th>Fulfillment status</th><th>Carrier / tracking</th><th>Actor</th></tr></thead>
+              <tbody>
+                {data.orderEvents.map((event) => (
+                  <tr key={event.id}>
+                    <td>{dateFormat.format(event.createdAt)}</td>
+                    <td>{event.fulfillment.orderId.slice(-8).toUpperCase()}</td>
+                    <td>{event.eventType.replaceAll("_", " ")}</td>
+                    <td>{event.fulfillment.status.replaceAll("_", " ")}</td>
+                    <td>{event.fulfillment.carrier || "—"}<small>{event.fulfillment.trackingNumber || "No tracking number"}</small></td>
+                    <td>{event.actor?.name ?? "System"}<small>{event.actor?.email ?? "Automated event"}</small></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="merchant-empty-state">No order activities recorded.</div>
+        )}
+      </section>
+      <section className="merchant-panel merchant-dashboard-section" id="staff-activities">
         <div className="merchant-panel-heading"><div><h2>Staff assignments</h2></div></div>
         {data.staffChanges.length ? (
           <>
@@ -307,7 +385,7 @@ export default async function MerchantAuditPage({
           </>
         ) : <div className="merchant-empty-state">No inventory movements recorded.</div>}
       </section>
-      <section className="merchant-panel merchant-dashboard-section">
+      <section className="merchant-panel merchant-dashboard-section" id="financial-activities">
         <div className="merchant-panel-heading"><div><h2>Financial activity</h2></div></div>
         {data.payoutRequests.length ? (
           <>

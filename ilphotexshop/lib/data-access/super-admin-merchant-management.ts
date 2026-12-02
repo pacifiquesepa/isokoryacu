@@ -1,9 +1,13 @@
 import "server-only";
 
-import { Prisma, UserRole } from "@prisma/client";
+import { MerchantStaffRole, Prisma, UserRole } from "@prisma/client";
 import { requireSuperAdminPageUser } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 import { userIdSchema } from "@/lib/validation/users";
+import {
+  getMerchantStaffRolePermissions,
+  legacyPermissionFlags,
+} from "@/lib/merchant-permissions";
 
 export const MERCHANT_MANAGEMENT_PAGE_SIZE = 20;
 
@@ -215,7 +219,7 @@ export async function getSuperAdminMerchantFinancialProfile(id: string) {
 export async function upsertMerchantStaff(input: {
   merchantId: string;
   userId: string;
-  role: "owner" | "manager" | "operations" | "support" | "finance";
+  role: MerchantStaffRole;
   canManageProducts?: boolean;
   canManageOrders?: boolean;
   canManageStaff?: boolean;
@@ -239,6 +243,7 @@ export async function upsertMerchantStaff(input: {
   if (!user || user.role === "super_admin" || !user.isActive || user.archivedAt || user.isAnonymized) {
     throw new Error("Only an active non-super-admin account can be added as merchant staff");
   }
+  const presetPermissions = getMerchantStaffRolePermissions(input.role);
   const roleDefaults =
     input.role === "owner"
       ? {
@@ -260,13 +265,15 @@ export async function upsertMerchantStaff(input: {
             canManageStaff: false,
             canManageFinancialProfile: input.role === "finance",
           };
-  const permissions = {
-    canManageProducts: input.canManageProducts ?? roleDefaults.canManageProducts,
-    canManageOrders: input.canManageOrders ?? roleDefaults.canManageOrders,
-    canManageStaff: input.canManageStaff ?? roleDefaults.canManageStaff,
-    canManageFinancialProfile:
-      input.canManageFinancialProfile ?? roleDefaults.canManageFinancialProfile,
-  };
+  const permissions = presetPermissions
+    ? legacyPermissionFlags(presetPermissions)
+    : {
+        canManageProducts: input.canManageProducts ?? roleDefaults.canManageProducts,
+        canManageOrders: input.canManageOrders ?? roleDefaults.canManageOrders,
+        canManageStaff: input.canManageStaff ?? roleDefaults.canManageStaff,
+        canManageFinancialProfile:
+          input.canManageFinancialProfile ?? roleDefaults.canManageFinancialProfile,
+      };
   return prisma.merchantStaff.upsert({
     where: { merchantId_userId: { merchantId: input.merchantId, userId: input.userId } },
     create: {

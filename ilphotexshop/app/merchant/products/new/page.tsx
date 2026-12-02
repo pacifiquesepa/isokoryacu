@@ -8,6 +8,10 @@ import {
   getActiveMerchantProductSubcategories,
   getActiveProductCategories,
 } from "@/lib/data-access/products";
+import {
+  getCurrencySystemSettings,
+  getGeneralSystemSettings,
+} from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = {
   title: "Add product | Merchant portal",
@@ -24,9 +28,11 @@ export default function NewMerchantProductPage() {
 async function NewMerchantProductContent() {
   await requireMerchantWorkspacePermission("products.manage");
   await requireMerchantPageUser();
-  const [subcategories, categories] = await Promise.all([
+  const [subcategories, categories, currencySettings, generalSettings] = await Promise.all([
     getActiveMerchantProductSubcategories(),
     getActiveProductCategories(),
+    getCurrencySystemSettings(),
+    getGeneralSystemSettings(),
   ]);
   return (
     <div className="merchant-page">
@@ -46,7 +52,12 @@ async function NewMerchantProductContent() {
             <p>Enter accurate details so customers can find your product.</p>
           </div>
         </div>
-        <MerchantProductForm categories={categories} subcategories={subcategories} />
+        <MerchantProductForm
+          categories={categories}
+          defaultTimezone={generalSettings.timezone}
+          platformCurrency={currencySettings.currency}
+          subcategories={subcategories}
+        />
       </section>
       <Link className="merchant-back-link" href="/merchant/products">
         <ChevronLeft size={16} /> Back to products

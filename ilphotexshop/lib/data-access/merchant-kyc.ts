@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma, type UserRole } from "@prisma/client";
 import {
   AuthorizationDeniedError,
+  hasAdminConsoleAccess,
   requireSuperAdminPageUser,
 } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
@@ -437,7 +438,7 @@ export async function reviewMerchantKycAsSuperAdmin(
     const actorRows = await transaction.$queryRaw<{ role: UserRole }[]>(
       Prisma.sql`SELECT "role" FROM "User" WHERE "id" = ${actorId} FOR UPDATE`,
     );
-    if (actorRows[0]?.role !== "super_admin") {
+    if (!actorRows[0] || !hasAdminConsoleAccess(actorRows[0].role)) {
       throw new AuthorizationDeniedError();
     }
 
@@ -563,7 +564,7 @@ export async function eraseMerchantKycAsSuperAdmin(
     const actorRows = await transaction.$queryRaw<{ role: UserRole }[]>(
       Prisma.sql`SELECT "role" FROM "User" WHERE "id" = ${actorId} FOR UPDATE`,
     );
-    if (actorRows[0]?.role !== "super_admin") {
+    if (!actorRows[0] || !hasAdminConsoleAccess(actorRows[0].role)) {
       throw new AuthorizationDeniedError();
     }
 

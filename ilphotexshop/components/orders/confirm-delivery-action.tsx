@@ -2,11 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToast, useToastStatus } from "@/components/shared/toast-provider";
 
 export default function ConfirmDeliveryAction({ orderId }: { orderId: string }) {
   const router = useRouter();
+  const notify = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function confirmDelivery() {
     setBusy(true);
@@ -22,6 +25,7 @@ export default function ConfirmDeliveryAction({ orderId }: { orderId: string }) 
       if (!response.ok) {
         throw new Error(result?.error || "Receipt could not be confirmed.");
       }
+      notify("Delivery confirmed.", "success");
       router.refresh();
     } catch (caught) {
       setError(
@@ -44,7 +48,6 @@ export default function ConfirmDeliveryAction({ orderId }: { orderId: string }) 
       >
         {busy ? "Confirming…" : "Confirm receipt"}
       </button>
-      {error && <p role="alert">{error}</p>}
     </div>
   );
 }

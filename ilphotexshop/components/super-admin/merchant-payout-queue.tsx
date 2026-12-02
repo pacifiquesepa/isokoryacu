@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type PayoutRow = {
   id: string;
@@ -24,6 +25,7 @@ function MerchantPayoutQueueRow({ payout }: { payout: PayoutRow }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function process(action: "paid" | "reject") {
     const form = formRef.current;
@@ -91,7 +93,6 @@ function MerchantPayoutQueueRow({ payout }: { payout: PayoutRow }) {
             <button className="super-admin-row-action" disabled={busy} onClick={() => void process("reject")} type="button">
               Reject
             </button>
-            {error && <span className="super-admin-row-action-error" role="alert">{error}</span>}
           </form>
         ) : "Processed"}
       </td>

@@ -11,6 +11,7 @@ export async function getSuperAdminOrderNotifications() {
     select: {
       id: true,
       orderId: true,
+      recipientType: true,
       channel: true,
       status: true,
       title: true,
@@ -28,6 +29,7 @@ export async function getSuperAdminOrderNotificationDetail(id: string) {
     select: {
       id: true,
       orderId: true,
+      recipientType: true,
       channel: true,
       status: true,
       eventType: true,
@@ -40,6 +42,7 @@ export async function getSuperAdminOrderNotificationDetail(id: string) {
       processingAt: true,
       createdAt: true,
       customer: { select: { name: true, email: true } },
+      merchant: { select: { name: true, email: true } },
     },
   });
 }

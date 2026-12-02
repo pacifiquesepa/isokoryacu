@@ -5,6 +5,7 @@ import { parseJsonRequest } from "@/lib/http/parse-json-request";
 import { setProductScheduledState } from "@/lib/data-access/super-admin-product-management";
 import { InvalidProductScheduleError } from "@/lib/data-access/products";
 import { productIdSchema, productScheduleSchema } from "@/lib/validation/products";
+import { invalidateSuperAdminRecordLists } from "@/lib/super-admin-cache-tags";
 
 export async function PATCH(
   request: Request,
@@ -25,6 +26,7 @@ export async function PATCH(
     void result;
     revalidatePath("/super-admin/products/scheduled-products");
     revalidatePath("/");
+    invalidateSuperAdminRecordLists();
     return Response.json({ id: parsedId.data, scheduledAt }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof InvalidProductScheduleError) {

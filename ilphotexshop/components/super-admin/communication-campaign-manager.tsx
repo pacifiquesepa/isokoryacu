@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function CommunicationCampaignManager({
   type,
@@ -15,6 +16,7 @@ export default function CommunicationCampaignManager({
   const [scheduledAt, setScheduledAt] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  useToastStatus(message);
 
   async function createCampaign() {
     setBusy(true);
@@ -56,7 +58,6 @@ export default function CommunicationCampaignManager({
         <label>Audience<select onChange={(event) => setAudience(event.target.value)} value={audience}><option value="all_users">All users</option><option value="merchants">Merchants</option><option value="customers">Customers</option><option value="admins">Admins</option></select></label>
         <label>Schedule (UTC)<input type="datetime-local" onChange={(event) => setScheduledAt(event.target.value ? new Date(event.target.value).toISOString() : "")} /></label>
         <button className="super-admin-primary-action" disabled={busy || title.trim().length < 3 || content.trim().length < 3} onClick={createCampaign} type="button">{busy ? "Saving…" : scheduledAt ? "Schedule campaign" : "Save draft"}</button>
-        {message && <p className="super-admin-row-action-error" role="alert">{message}</p>}
       </div>
     </section>
   );

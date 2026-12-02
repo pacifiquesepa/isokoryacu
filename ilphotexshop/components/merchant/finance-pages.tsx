@@ -224,6 +224,7 @@ export function MerchantPayoutAccountDetails({
 }: {
   profile: {
     accountName: string;
+    bankBranch: string | null;
     currency: string;
     isVerified: boolean;
     destinations: { type: "bank" | "mobile_money"; provider: string; maskedNumber: string }[];
@@ -252,6 +253,12 @@ export function MerchantPayoutAccountDetails({
             <span>Currency</span>
             <strong>{profile.currency}</strong>
           </div>
+          {profile.bankBranch && (
+            <div>
+              <span>Bank branch</span>
+              <strong>{profile.bankBranch}</strong>
+            </div>
+          )}
           {profile.destinations.map((destination) => (
             <div key={destination.type}>
               <span>{destination.type === "bank" ? "Bank" : "Mobile money"}</span>

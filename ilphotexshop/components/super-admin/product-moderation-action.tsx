@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function ProductModerationAction({
   productId,
@@ -15,6 +16,7 @@ export default function ProductModerationAction({
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function moderate(action: "approve" | "reject") {
     setBusy(true);
@@ -94,7 +96,6 @@ export default function ProductModerationAction({
           </button>
         </span>
       )}
-      {error && <span>{error}</span>}
     </span>
   );
 }

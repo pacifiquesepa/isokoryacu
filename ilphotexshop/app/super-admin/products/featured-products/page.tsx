@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Eye, Package } from "lucide-react";
 import SuperAdminFeaturedProductAction from "@/components/super-admin/featured-product-action";
+import FeaturedProductRequestAction from "@/components/super-admin/featured-product-request-action";
 import {
   getSuperAdminFeaturedProducts,
   SUPER_ADMIN_FEATURED_PRODUCTS_PAGE_SIZE,
@@ -20,6 +21,11 @@ const currencyFormat = new Intl.NumberFormat("en-RW", {
   style: "currency",
   currency: "RWF",
   maximumFractionDigits: 0,
+});
+const dateFormat = new Intl.DateTimeFormat("en-RW", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "UTC",
 });
 
 export default function SuperAdminFeaturedProductsPage({
@@ -96,6 +102,57 @@ async function SuperAdminFeaturedProductsContent({
           <span>Featured in storefront</span>
           <strong>{numberFormat.format(data.featuredCount)}</strong>
         </article>
+      </section>
+
+      <section className="super-admin-panel super-admin-audit-panel">
+        <div className="super-admin-records-toolbar">
+          <div>
+            <h2>Featured product requests</h2>
+            <p>{numberFormat.format(data.pendingRequestCount)} pending review</p>
+          </div>
+        </div>
+        {data.featuredRequests.length ? (
+          <div className="super-admin-records-table-wrap">
+            <table className="super-admin-records-table">
+              <thead>
+                <tr>
+                  <th scope="col">Product</th>
+                  <th scope="col">Merchant</th>
+                  <th scope="col">Reason</th>
+                  <th scope="col">Requested</th>
+                  <th scope="col">Decision</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.featuredRequests.map((request) => (
+                  <tr key={request.id}>
+                    <td>
+                      <div className="super-admin-featured-product-cell">
+                        <Image alt="" height={44} src={request.product.image} unoptimized width={44} />
+                        <strong>{request.product.name}</strong>
+                      </div>
+                    </td>
+                    <td>{request.merchant.name}<span className="super-admin-audit-secondary">{request.merchant.email}</span></td>
+                    <td>{request.reason ?? "—"}</td>
+                    <td>{dateFormat.format(request.createdAt)}</td>
+                    <td>
+                      <div className="super-admin-featured-product-actions">
+                        <FeaturedProductRequestAction requestId={request.id} status="approved" />
+                        <FeaturedProductRequestAction requestId={request.id} status="rejected" />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="super-admin-records-empty">
+            <Package aria-hidden="true" size={26} />
+            <strong>No pending featured requests</strong>
+            <span>Merchant requests will appear here for review.</span>
+          </div>
+        )}
       </section>
 
       <section className="super-admin-panel super-admin-audit-panel">

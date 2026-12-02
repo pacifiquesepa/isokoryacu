@@ -4,6 +4,8 @@ import Image from "next/image";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
+import { getSafePageShareUrl } from "@/lib/safe-page-share-url";
+import { useToast } from "@/components/shared/toast-provider";
 
 type SuperAdminRecordActionsProps = {
   title: string;
@@ -35,7 +37,7 @@ async function createRecordPdf(
   recordId: string,
   fields: { label: string; value: string }[],
 ) {
-  const shareUrl = window.location.href;
+  const shareUrl = getSafePageShareUrl(window.location.href);
   const [qrImage, logoResponse] = await Promise.all([
     QRCode.toDataURL(shareUrl, {
       errorCorrectionLevel: "M",
@@ -158,12 +160,12 @@ export default function SuperAdminRecordActions({
   fields,
 }: SuperAdminRecordActionsProps) {
   const [qrImage, setQrImage] = useState("");
-  const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const toast = useToast();
 
   useEffect(() => {
     let active = true;
-    QRCode.toDataURL(window.location.href, {
+    QRCode.toDataURL(getSafePageShareUrl(window.location.href), {
       errorCorrectionLevel: "M",
       margin: 1,
       width: 180,
@@ -174,24 +176,23 @@ export default function SuperAdminRecordActions({
       })
       .catch((error: unknown) => {
         console.error("Could not create record QR code", error);
-        if (active) setMessage("The record QR code could not be created.");
+        if (active) toast("The record QR code could not be created.", "error");
       });
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [toast]);
 
   async function handleDownload() {
     setBusy(true);
-    setMessage("");
     try {
       const { pdf, fileName } = await createRecordPdf(title, recordId, fields);
       pdf.save(fileName);
-      setMessage("PDF downloaded.");
+      toast("PDF downloaded.", "success");
     } catch (error) {
       console.error("Could not generate record PDF", error);
-      setMessage("PDF could not be created. Please try again.");
+      toast("PDF could not be created. Please try again.", "error");
     } finally {
       setBusy(false);
     }
@@ -199,7 +200,6 @@ export default function SuperAdminRecordActions({
 
   async function handleShare() {
     setBusy(true);
-    setMessage("");
     try {
       const { pdf, fileName } = await createRecordPdf(title, recordId, fields);
       const file = new File([pdf.output("blob")], fileName, {
@@ -208,27 +208,27 @@ export default function SuperAdminRecordActions({
 
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], title, text: "ILPhotoX Shop record" });
-        setMessage("PDF shared.");
+        toast("PDF shared.", "success");
       } else if (navigator.share) {
         pdf.save(fileName);
         await navigator.share({
           title,
           text: "ILPhotoX Shop record",
-          url: window.location.href,
+          url: getSafePageShareUrl(window.location.href),
         });
-        setMessage("PDF downloaded and record shared.");
+        toast("PDF downloaded and record shared.", "success");
       } else if (navigator.clipboard) {
         pdf.save(fileName);
-        await navigator.clipboard.writeText(window.location.href);
-        setMessage("PDF downloaded; record link copied.");
+        await navigator.clipboard.writeText(getSafePageShareUrl(window.location.href));
+        toast("PDF downloaded; record link copied.", "success");
       } else {
         pdf.save(fileName);
-        setMessage("PDF downloaded. Sharing is not available in this browser.");
+        toast("PDF downloaded. Sharing is not available in this browser.", "success");
       }
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       console.error("Could not share record", error);
-      setMessage("Record could not be shared. Please try again.");
+      toast("Record could not be shared. Please try again.", "error");
     } finally {
       setBusy(false);
     }
@@ -254,9 +254,6 @@ export default function SuperAdminRecordActions({
           Share PDF
         </button>
       </div>
-      <p aria-live="polite" className="super-admin-action-message">
-        {message}
-      </p>
       <div className="super-admin-record-qr">
         <div>
           <strong>Share this record</strong>

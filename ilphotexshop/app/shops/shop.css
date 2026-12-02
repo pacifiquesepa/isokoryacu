@@ -44,6 +44,7 @@
 }
 
 .public-shop-hero,
+.public-shop-promotions,
 .public-shop-content,
 .public-shop-footer {
   width: min(1200px, calc(100% - 48px));
@@ -56,6 +57,113 @@
   border: 1px solid #e3eaf1;
   border-radius: 14px;
   background: #fff;
+}
+
+.public-shop-promotions {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.public-shop-promotion-banner {
+  position: relative;
+  display: flex;
+  min-height: 170px;
+  align-items: flex-end;
+  overflow: hidden;
+  border: 1px solid #e3eaf1;
+  border-radius: 12px;
+  background: #244b70;
+}
+
+.public-shop-promotion-banner::after {
+  position: absolute;
+  background: linear-gradient(90deg, rgba(20, 39, 58, 0.84), rgba(20, 39, 58, 0.08));
+  content: "";
+  inset: 0;
+}
+
+.public-shop-promotion-banner img {
+  object-fit: cover;
+}
+
+.public-shop-promotion-banner-copy {
+  z-index: 1;
+  max-width: 620px;
+  padding: 22px;
+  color: #fff;
+}
+
+.public-shop-promotion-banner-copy h2,
+.public-shop-promotion-banner-copy p {
+  margin: 0;
+}
+
+.public-shop-promotion-banner-copy h2 {
+  font-size: clamp(20px, 3vw, 28px);
+}
+
+.public-shop-promotion-banner-copy p {
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+.public-shop-promotion-banner-copy a,
+.public-shop-promotion-card a {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: #fff;
+  color: #1d5ca7;
+  margin-top: 12px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.public-shop-promotion-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+}
+
+.public-shop-promotion-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  border: 1px solid #dfe8f1;
+  border-radius: 11px;
+  background: #fff;
+  padding: 16px;
+}
+
+.public-shop-promotion-card > span {
+  color: #1d5ca7;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.public-shop-promotion-card h2 {
+  margin: 6px 0 0;
+  color: #293e54;
+  font-size: 16px;
+}
+
+.public-shop-promotion-card p {
+  margin: 6px 0 0;
+  color: #6a7c8f;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.public-shop-promotion-card a {
+  background: #eaf2fb;
 }
 
 .public-shop-cover {
@@ -347,6 +455,7 @@
   }
 
   .public-shop-hero,
+  .public-shop-promotions,
   .public-shop-content,
   .public-shop-footer {
     width: calc(100% - 28px);
@@ -354,6 +463,19 @@
 
   .public-shop-hero {
     margin-top: 14px;
+  }
+
+  .public-shop-promotions {
+    gap: 9px;
+    margin-top: 14px;
+  }
+
+  .public-shop-promotion-banner {
+    min-height: 145px;
+  }
+
+  .public-shop-promotion-banner-copy {
+    padding: 15px;
   }
 
   .public-shop-cover {

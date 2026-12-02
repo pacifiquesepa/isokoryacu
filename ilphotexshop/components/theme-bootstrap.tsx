@@ -136,7 +136,9 @@ export default function ThemeBootstrap() {
         }
         const localization = localizationPayload?.localization;
         if (localization) {
-          document.documentElement.lang = localization.defaultLocale;
+          if (!document.documentElement.dataset.merchantLanguage) {
+            document.documentElement.lang = localization.defaultLocale;
+          }
           document.documentElement.dataset.supportedLocales =
             localization.supportedLocales.join(",");
           document.documentElement.dataset.localeSelector =

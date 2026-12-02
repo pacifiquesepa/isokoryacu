@@ -255,48 +255,46 @@ export async function getSuperAdminTaxReport(
   range: AnalyticsDateRange,
 ) {
   await requireSuperAdminPageUser("/super-admin/finance/tax-reports");
-  const orders = await prisma.order.findMany({
-    where: {
-      createdAt: {
-        gte: range.start,
-        lt: range.endExclusive,
+  const where = {
+    createdAt: {
+      gte: range.start,
+      lt: range.endExclusive,
+    },
+    taxAmount: { gt: 0 },
+  };
+  const [totalOrders, groupedTotals, orders] = await prisma.$transaction([
+    prisma.order.count({ where }),
+    prisma.order.groupBy({
+      by: ["currency"],
+      where,
+      _sum: { taxAmount: true, subtotal: true },
+      _count: { id: true },
+      orderBy: { currency: "asc" },
+    }),
+    prisma.order.findMany({
+      where,
+      select: {
+        id: true,
+        createdAt: true,
+        currency: true,
+        subtotal: true,
+        taxRateBasisPoints: true,
+        taxAmount: true,
+        status: true,
       },
-      taxAmount: { gt: 0 },
-    },
-    select: {
-      id: true,
-      createdAt: true,
-      currency: true,
-      subtotal: true,
-      taxRateBasisPoints: true,
-      taxAmount: true,
-      status: true,
-    },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: 1000,
-  });
-
-  const totals = new Map<
-    string,
-    { taxAmount: number; taxableSubtotal: number; orders: number }
-  >();
-  for (const order of orders) {
-    const row = totals.get(order.currency) ?? {
-      taxAmount: 0,
-      taxableSubtotal: 0,
-      orders: 0,
-    };
-    row.taxAmount += order.taxAmount;
-    row.taxableSubtotal += order.subtotal;
-    row.orders += 1;
-    totals.set(order.currency, row);
-  }
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 1000,
+    }),
+  ]);
 
   return {
+    totalOrders,
     rows: orders,
-    totals: [...totals.entries()].map(([currency, row]) => ({
-      currency,
-      ...row,
+    totals: groupedTotals.map((row) => ({
+      currency: row.currency,
+      taxAmount: row._sum?.taxAmount ?? 0,
+      taxableSubtotal: row._sum?.subtotal ?? 0,
+      orders: typeof row._count === "object" ? row._count.id ?? 0 : 0,
     })),
   };
 }

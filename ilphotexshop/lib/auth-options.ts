@@ -6,7 +6,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import type { NextAuthOptions } from "next-auth";
 import {
   findUserForCredentials,
-  getUserPasswordHash,
+  getUserSessionAuthState,
   recordSuccessfulUserLogin,
 } from "@/lib/data-access/users";
 import {
@@ -227,16 +227,20 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.sub = user.id;
         token.role = user.role;
+        token.name = user.name;
+        token.email = user.email;
         token.authVersion = user.authVersion;
         token.securitySessionToken = user.securitySessionToken;
       } else if (token.sub) {
-        const passwordHash = await getUserPasswordHash(token.sub);
-        const currentAuthVersion = passwordHash
-          ? getPasswordAuthVersion(passwordHash)
+        const [authState, validSession] = await Promise.all([
+          getUserSessionAuthState(token.sub),
+          typeof token.securitySessionToken === "string"
+            ? isSecuritySessionValid(token.securitySessionToken, token.sub)
+            : Promise.resolve(false),
+        ]);
+        const currentAuthVersion = authState
+          ? getPasswordAuthVersion(authState.passwordHash)
           : null;
-        const validSession =
-          typeof token.securitySessionToken === "string" &&
-          await isSecuritySessionValid(token.securitySessionToken, token.sub);
         if (
           typeof token.authVersion !== "string" ||
           currentAuthVersion !== token.authVersion ||
@@ -249,9 +253,15 @@ export const authOptions: NextAuthOptions = {
               : null;
           delete token.sub;
           delete token.role;
+          delete token.name;
+          delete token.email;
           delete token.authVersion;
           delete token.securitySessionToken;
           if (revokedToken) await revokeSecuritySessionByToken(revokedToken);
+        } else if (authState) {
+          token.role = authState.role;
+          token.name = authState.name;
+          token.email = authState.email;
         }
       }
       return token;
@@ -260,6 +270,8 @@ export const authOptions: NextAuthOptions = {
       if (session.user && token.sub && token.role) {
         session.user.id = token.sub;
         session.user.role = token.role;
+        session.user.name = typeof token.name === "string" ? token.name : null;
+        session.user.email = typeof token.email === "string" ? token.email : null;
       }
       return session;
     },

@@ -3,6 +3,7 @@ import "server-only";
 import { PaymentAccountType, Prisma } from "@prisma/client";
 import {
   AuthorizationDeniedError,
+  hasAdminConsoleAccess,
   requireSuperAdminPageUser,
 } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
@@ -24,7 +25,7 @@ async function assertSuperAdmin(
     where: { id: actorId },
     select: { role: true },
   });
-  if (!actor || actor.role !== "super_admin") {
+  if (!actor || !hasAdminConsoleAccess(actor.role)) {
     throw new AuthorizationDeniedError();
   }
 }

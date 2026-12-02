@@ -2,6 +2,8 @@ import "server-only";
 
 import {
   MerchantFulfillmentStatus,
+  MerchantKycStatus,
+  MerchantPayoutStatus,
   OrderPaymentMode,
   OrderPaymentProofStatus,
   OrderStatus,
@@ -9,6 +11,7 @@ import {
   RefundStatus,
   UserRole,
 } from "@prisma/client";
+import { cacheLife } from "next/cache";
 import type { User } from "@prisma/client";
 import { AuthorizationDeniedError } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
@@ -16,6 +19,11 @@ import {
   createAuditChanges,
   recordMerchantActivityAudit,
 } from "@/lib/data-access/merchant-activity-audit";
+import { getMerchantSubOrdersByOrderIds } from "@/lib/data-access/merchant-suborders";
+import {
+  getMerchantProductFilterWhere,
+  type MerchantProductFilter,
+} from "@/lib/data-access/merchant-product-filters";
 import {
   productSpecificationSchema,
   type ListProductsQuery,
@@ -29,18 +37,7 @@ export type MerchantOrderFilter =
   | "payment_verified"
   | "completed";
 
-export type MerchantProductFilter =
-  | "all"
-  | "published"
-  | "unpublished"
-  | "out-of-stock"
-  | "draft"
-  | "pending"
-  | "scheduled"
-  | "rejected"
-  | "hidden"
-  | "featured"
-  | "archived";
+export type { MerchantProductFilter } from "@/lib/data-access/merchant-product-filters";
 
 export type MerchantProductRow = {
   id: string;
@@ -57,6 +54,8 @@ export type MerchantProductRow = {
   isPublished: boolean;
   moderationStatus: string;
   scheduledAt: Date | null;
+  scheduledTimezone: string | null;
+  moderationReason: string | null;
   archivedAt: Date | null;
   createdAt: Date;
 };
@@ -584,57 +583,141 @@ export async function getMerchantAnalyticsData(actor: MerchantActor) {
 
 export async function getMerchantDashboardData(actor: MerchantActor) {
   assertMerchant(actor);
+  return getCachedMerchantDashboardData(actor.id);
+}
+
+async function getCachedMerchantDashboardData(merchantId: string) {
+  "use cache";
+  cacheLife({ stale: 5, revalidate: 15, expire: 60 });
+
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
   const firstDay = new Date(today);
   firstDay.setUTCDate(firstDay.getUTCDate() - 6);
+  const viewsFrom = new Date(today);
+  viewsFrom.setUTCDate(viewsFrom.getUTCDate() - 29);
 
-  const productWhere = { ownerId: actor.id };
-  const orderWhere = { items: { some: { sellerId: actor.id } } };
+  const productWhere = { ownerId: merchantId };
+  const orderWhere = { items: { some: { sellerId: merchantId } } };
   const [
-    totalProducts,
-    publishedProducts,
-    unpublishedProducts,
-    outOfStockProducts,
-    lowStockRows,
-    totalOrders,
-    pendingOrders,
-    confirmedOrders,
-    fulfilledOrders,
+    summaryRows,
     recentProducts,
     recentOrders,
-    dailyOrders,
     bestSellers,
-  ] = await prisma.$transaction([
-    prisma.product.count({ where: productWhere }),
-    prisma.product.count({
-      where: { ...productWhere, isPublished: true },
-    }),
-    prisma.product.count({
-      where: { ...productWhere, isPublished: false },
-    }),
-    prisma.product.count({
-      where: { ...productWhere, stockQuantity: 0 },
-    }),
-    prisma.$queryRaw<{ count: number }[]>(
-      Prisma.sql`
-        SELECT COUNT(*)::int AS count
+    shopProfile,
+    merchantKyc,
+  ] = await Promise.all([
+    prisma.$queryRaw<{
+      totalProducts: number;
+      publishedProducts: number;
+      unpublishedProducts: number;
+      outOfStockProducts: number;
+      lowStockProducts: number;
+      productViews: number;
+      totalOrders: number;
+      pendingOrders: number;
+      confirmedOrders: number;
+      fulfilledOrders: number;
+      earned: number;
+      paid: number;
+      reserved: number;
+      dailyOrders: { day: string; count: number }[];
+    }[]>(Prisma.sql`
+      WITH product_stats AS (
+        SELECT COUNT(*)::int AS "totalProducts",
+          COUNT(*) FILTER (WHERE p."isPublished")::int AS "publishedProducts",
+          COUNT(*) FILTER (WHERE NOT p."isPublished")::int AS "unpublishedProducts",
+          COUNT(*) FILTER (WHERE p."stockQuantity" = 0)::int AS "outOfStockProducts",
+          COUNT(*) FILTER (
+            WHERE p."stockQuantity" <= COALESCE(p."lowStockThreshold", c."lowStockThreshold", 3)
+          )::int AS "lowStockProducts",
+          (
+            SELECT COUNT(*)::int
+            FROM "ProductView" pv
+            INNER JOIN "Product" viewed_product ON viewed_product."id" = pv."productId"
+            WHERE viewed_product."ownerId" = ${merchantId}
+              AND pv."viewedAt" >= ${viewsFrom}
+          ) AS "productViews"
         FROM "Product" p
         LEFT JOIN "ProductCategoryCatalog" c ON c."slug" = p."category"
-        WHERE p."ownerId" = ${actor.id}
-          AND p."stockQuantity" <= COALESCE(p."lowStockThreshold", c."lowStockThreshold", 3)
-      `,
-    ),
-    prisma.order.count({ where: orderWhere }),
-    prisma.order.count({
-      where: { ...orderWhere, status: OrderStatus.pending },
-    }),
-    prisma.order.count({
-      where: { ...orderWhere, status: OrderStatus.confirmed },
-    }),
-    prisma.order.count({
-      where: { ...orderWhere, status: OrderStatus.fulfilled },
-    }),
+        WHERE p."ownerId" = ${merchantId}
+      ),
+      order_stats AS (
+        SELECT COUNT(*)::int AS "totalOrders",
+          COUNT(*) FILTER (WHERE o."status" = ${OrderStatus.pending}::"OrderStatus")::int AS "pendingOrders",
+          COUNT(*) FILTER (WHERE o."status" = ${OrderStatus.confirmed}::"OrderStatus")::int AS "confirmedOrders",
+          COUNT(*) FILTER (WHERE o."status" = ${OrderStatus.fulfilled}::"OrderStatus")::int AS "fulfilledOrders"
+        FROM "Order" o
+        WHERE EXISTS (
+          SELECT 1 FROM "OrderItem" oi
+          WHERE oi."orderId" = o."id" AND oi."sellerId" = ${merchantId}
+        )
+      ),
+      eligible_earnings AS (
+        SELECT COALESCE(SUM(oi."merchantLineTotal"), 0)::double precision AS earned
+        FROM "OrderItem" oi
+        INNER JOIN "Order" o ON o."id" = oi."orderId"
+        WHERE oi."sellerId" = ${merchantId}
+          AND o."status" = ${OrderStatus.fulfilled}::"OrderStatus"
+          AND NOT EXISTS (
+            SELECT 1 FROM "OrderRefund" r
+            WHERE r."orderId" = o."id"
+              AND r."status" IN (
+                ${RefundStatus.requested}::"RefundStatus",
+                ${RefundStatus.approved}::"RefundStatus",
+                ${RefundStatus.refunded}::"RefundStatus"
+              )
+          )
+          AND (
+            EXISTS (
+              SELECT 1 FROM "OrderPaymentProof" pp
+              WHERE pp."orderId" = o."id"
+                AND pp."status" = ${OrderPaymentProofStatus.approved}::"OrderPaymentProofStatus"
+            )
+            OR (
+              o."paymentMode" = ${OrderPaymentMode.cash_on_delivery}::"OrderPaymentMode"
+              AND o."cashCollectedAt" IS NOT NULL
+            )
+          )
+      ),
+      payout_totals AS (
+        SELECT
+          COALESCE(SUM("amount") FILTER (
+            WHERE "status" = ${MerchantPayoutStatus.paid}::"MerchantPayoutStatus"
+          ), 0)::double precision AS paid,
+          COALESCE(SUM("amount") FILTER (
+            WHERE "status" = ${MerchantPayoutStatus.requested}::"MerchantPayoutStatus"
+          ), 0)::double precision AS reserved
+        FROM "MerchantPayout"
+        WHERE "merchantId" = ${merchantId}
+          AND "status" IN (
+            ${MerchantPayoutStatus.requested}::"MerchantPayoutStatus",
+            ${MerchantPayoutStatus.paid}::"MerchantPayoutStatus"
+          )
+      ),
+      daily_orders AS (
+        SELECT TO_CHAR(o."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+          COUNT(DISTINCT o."id")::int AS count
+        FROM "Order" o
+        WHERE o."createdAt" >= ${firstDay}
+          AND EXISTS (
+            SELECT 1 FROM "OrderItem" oi
+            WHERE oi."orderId" = o."id" AND oi."sellerId" = ${merchantId}
+          )
+        GROUP BY 1
+      )
+      SELECT product_stats.*, order_stats.*, eligible_earnings.earned,
+        payout_totals.paid, payout_totals.reserved,
+        COALESCE(
+          (SELECT jsonb_agg(jsonb_build_object('day', day, 'count', count) ORDER BY day)
+            FROM daily_orders),
+          '[]'::jsonb
+        ) AS "dailyOrders"
+      FROM product_stats
+      CROSS JOIN order_stats
+      CROSS JOIN eligible_earnings
+      CROSS JOIN payout_totals
+    `),
     prisma.product.findMany({
       where: productWhere,
       select: {
@@ -662,7 +745,7 @@ export async function getMerchantDashboardData(actor: MerchantActor) {
         status: true,
         createdAt: true,
         items: {
-          where: { sellerId: actor.id },
+          where: { sellerId: merchantId },
           select: {
             id: true,
             productName: true,
@@ -675,27 +758,10 @@ export async function getMerchantDashboardData(actor: MerchantActor) {
       orderBy: { createdAt: "desc" },
       take: 6,
     }),
-    prisma.$queryRaw<{ day: string; count: number }[]>(
-      Prisma.sql`
-        SELECT
-          TO_CHAR(o."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
-          COUNT(DISTINCT o."id")::int AS count
-        FROM "Order" o
-        WHERE o."createdAt" >= ${firstDay}
-          AND EXISTS (
-            SELECT 1
-            FROM "OrderItem" oi
-            WHERE oi."orderId" = o."id"
-              AND oi."sellerId" = ${actor.id}
-          )
-        GROUP BY 1
-        ORDER BY 1 ASC
-      `,
-    ),
     prisma.orderItem.groupBy({
       by: ["productId", "productName"],
       where: {
-        sellerId: actor.id,
+        sellerId: merchantId,
         productId: { not: null },
         order: { status: { not: OrderStatus.cancelled } },
       },
@@ -703,9 +769,22 @@ export async function getMerchantDashboardData(actor: MerchantActor) {
       orderBy: { _sum: { quantity: "desc" } },
       take: 5,
     }),
+    prisma.merchantShop.findUnique({
+      where: { merchantId },
+      select: { name: true, slug: true },
+    }),
+    prisma.merchantKyc.findUnique({
+      where: { userId: merchantId },
+      select: { status: true },
+    }),
   ]);
 
-  const orderCounts = new Map(dailyOrders.map(({ day, count }) => [day, count]));
+  const summary = summaryRows[0];
+  if (!summary) {
+    throw new Error("Merchant dashboard summary query returned no rows");
+  }
+
+  const orderCounts = new Map(summary.dailyOrders.map(({ day, count }) => [day, count]));
   const orderActivity = Array.from({ length: 7 }, (_, index) => {
     const date = new Date(firstDay);
     date.setUTCDate(firstDay.getUTCDate() + index);
@@ -721,16 +800,28 @@ export async function getMerchantDashboardData(actor: MerchantActor) {
 
   return {
     stats: {
-      totalProducts,
-      publishedProducts,
-      unpublishedProducts,
-      outOfStockProducts,
-      lowStockProducts: lowStockRows[0]?.count ?? 0,
-      totalOrders,
-      pendingOrders,
-      confirmedOrders,
-      fulfilledOrders,
+      totalProducts: summary.totalProducts,
+      publishedProducts: summary.publishedProducts,
+      unpublishedProducts: summary.unpublishedProducts,
+      outOfStockProducts: summary.outOfStockProducts,
+      lowStockProducts: summary.lowStockProducts,
+      totalOrders: summary.totalOrders,
+      pendingOrders: summary.pendingOrders,
+      confirmedOrders: summary.confirmedOrders,
+      fulfilledOrders: summary.fulfilledOrders,
     },
+    shop: {
+      name: shopProfile?.name ?? null,
+      slug: shopProfile?.slug ?? null,
+      verificationStatus:
+        merchantKyc?.status === MerchantKycStatus.approved
+          ? "approved"
+          : merchantKyc?.status === MerchantKycStatus.pending
+            ? "pending"
+            : "not_submitted",
+    },
+    productViews: summary.productViews,
+    availableBalance: Math.max(0, summary.earned - summary.paid - summary.reserved),
     orderActivity,
     recentProducts: recentProducts.map(({ categoryInfo, ...product }) => ({
       ...product,
@@ -752,27 +843,7 @@ export async function getMerchantProducts(
 ) {
   assertMerchant(actor);
   const where: Prisma.ProductWhereInput = {
-    ownerId: actor.id,
-    ...(filter === "all"
-      ? { archivedAt: null }
-      : {}),
-    ...(filter === "published"
-      ? { isPublished: true }
-      : filter === "unpublished"
-        ? { isPublished: false }
-        : filter === "out-of-stock"
-          ? { stockQuantity: 0, archivedAt: null }
-        : filter === "featured"
-          ? { isFeatured: true, isPublished: true }
-          : filter === "archived"
-            ? { archivedAt: { not: null } }
-        : filter === "draft" ||
-            filter === "pending" ||
-            filter === "scheduled" ||
-            filter === "rejected" ||
-            filter === "hidden"
-          ? { moderationStatus: filter }
-        : {}),
+    ...getMerchantProductFilterWhere(actor.id, filter),
     ...(query.category ? { category: query.category } : {}),
     ...(query.q
       ? {
@@ -846,6 +917,8 @@ export async function getMerchantProducts(
         archivedAt: true,
         moderationStatus: true,
         scheduledAt: true,
+        scheduledTimezone: true,
+        moderationReason: true,
         createdAt: true,
       },
       orderBy:
@@ -860,12 +933,12 @@ export async function getMerchantProducts(
       skip: query.offset,
     }),
     prisma.product.count({ where }),
-    prisma.product.count({ where: { ownerId: actor.id } }),
+    prisma.product.count({ where: { ownerId: actor.id, archivedAt: null } }),
     prisma.product.count({
-      where: { ownerId: actor.id, isPublished: true },
+      where: { ownerId: actor.id, archivedAt: null, isPublished: true },
     }),
     prisma.product.count({
-      where: { ownerId: actor.id, isPublished: false },
+      where: { ownerId: actor.id, archivedAt: null, isPublished: false },
     }),
     prisma.product.count({
       where: { ownerId: actor.id, archivedAt: null, stockQuantity: 0 },
@@ -917,9 +990,11 @@ export async function getMerchantProduct(actor: MerchantActor, id: string) {
       nameRw: true,
       nameFr: true,
       description: true,
+      condition: true,
       warranty: true,
       specifications: true,
       returnPolicy: true,
+      deliveryInformation: true,
       category: true,
       categoryInfo: { select: { name: true } },
       price: true,
@@ -933,6 +1008,8 @@ export async function getMerchantProduct(actor: MerchantActor, id: string) {
       isPublished: true,
       moderationStatus: true,
       scheduledAt: true,
+      scheduledTimezone: true,
+      moderationReason: true,
       archivedAt: true,
       uploadedImages: {
         select: { id: true, sortOrder: true },
@@ -1076,8 +1153,15 @@ export async function getMerchantOrders(
       }),
     ]);
 
+  const merchantSubOrders = await getMerchantSubOrdersByOrderIds(
+    orders.map((order) => order.id),
+    actor.id,
+  );
   return {
-    orders,
+    orders: orders.map((order) => ({
+      ...order,
+      merchantSubOrders: merchantSubOrders.get(order.id) ?? [],
+    })),
     total,
     pending,
     confirmed,
@@ -1160,7 +1244,7 @@ export async function getMerchantOrder(
   canManage = false,
 ) {
   assertMerchant(actor);
-  return prisma.order.findFirst({
+  const order = await prisma.order.findFirst({
     where: {
       id,
       items: { some: { sellerId: actor.id } },
@@ -1219,4 +1303,10 @@ export async function getMerchantOrder(
       },
     },
   });
+  if (!order) return null;
+
+  const merchantSubOrders = (
+    await getMerchantSubOrdersByOrderIds([order.id], actor.id)
+  ).get(order.id) ?? [];
+  return { ...order, merchantSubOrders };
 }

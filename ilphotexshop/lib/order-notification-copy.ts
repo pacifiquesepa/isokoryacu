@@ -43,16 +43,29 @@ export function getOrderNotificationCopy(
   event: OrderNotificationEvent,
   language: Language,
   orderNumber: string,
+  recipient: "customer" | "merchant" = "customer",
 ) {
   const copy = eventText[language][event];
+  const destination =
+    recipient === "merchant"
+      ? {
+          en: "View the details in your merchant dashboard.",
+          fr: "Consultez les détails dans votre tableau de bord marchand.",
+          rw: "Reba amakuru yose muri dashibodi yawe ya merchant.",
+        }[language]
+      : {
+          en: "View the details in your account.",
+          fr: "Consultez les détails dans votre compte.",
+          rw: "Reba amakuru yose muri konti yawe.",
+        }[language];
   return {
     title: copy.title,
     body:
       language === "rw"
-        ? `Order #${orderNumber} ${copy.status}. Reba amakuru yose muri konti yawe.`
+        ? `Order #${orderNumber} ${copy.status}. ${destination}`
         : language === "fr"
-          ? `La commande n° ${orderNumber} est ${copy.status}. Consultez les détails dans votre compte.`
-          : `Order #${orderNumber} is ${copy.status}. View the details in your account.`,
+          ? `La commande n° ${orderNumber} est ${copy.status}. ${destination}`
+          : `Order #${orderNumber} is ${copy.status}. ${destination}`,
   };
 }
 

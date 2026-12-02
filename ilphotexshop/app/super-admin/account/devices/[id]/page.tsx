@@ -59,7 +59,7 @@ export default async function AccountSecuritySessionDetailPage({
             Profile &amp; Account / Devices &amp; Sessions / Record
           </div>
           <h1>{title}</h1>
-          <p>Only sessions belonging to your signed-in Super Admin account can be opened here.</p>
+          <p>Only sessions belonging to your signed-in account can be opened here.</p>
         </div>
         <Link className="super-admin-back-action" href="/super-admin/account/devices">
           <ArrowLeft size={16} /> Back to my sessions
@@ -70,7 +70,7 @@ export default async function AccountSecuritySessionDetailPage({
           <Image alt="" height={44} src="/ilphotox-shop-logo.png" width={44} />
           <div>
             <strong>ILPhotoX Shop</strong>
-            <span>Super Admin · Account session record</span>
+            <span>Administration · Account session record</span>
           </div>
         </header>
         <dl className="super-admin-record-fields">

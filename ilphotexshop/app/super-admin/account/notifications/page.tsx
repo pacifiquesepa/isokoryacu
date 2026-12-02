@@ -17,7 +17,7 @@ export default async function SuperAdminNotificationPreferencesPage() {
             Profile &amp; Account / Notification Preferences
           </div>
           <h1>Notification Preferences</h1>
-          <p>Choose how this Super Admin account receives notifications.</p>
+          <p>Choose how this administrator account receives notifications.</p>
         </div>
         <Bell aria-hidden="true" size={25} />
       </div>

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function OrderDisputeActions({ disputeId, status }: { disputeId: string; status: string }) {
   const router = useRouter();
@@ -9,6 +10,7 @@ export default function OrderDisputeActions({ disputeId, status }: { disputeId: 
   const [showResolution, setShowResolution] = useState(false);
   const [resolution, setResolution] = useState("");
   const [error, setError] = useState("");
+  useToastStatus(error);
   async function update(action: "review" | "resolve" | "close") {
     setBusy(true);
     setError("");
@@ -43,7 +45,6 @@ export default function OrderDisputeActions({ disputeId, status }: { disputeId: 
         <button className="super-admin-row-action" disabled={busy} onClick={() => setShowResolution(true)} type="button">Resolve</button>
       )}
       <button className="super-admin-row-action is-muted" disabled={busy} onClick={() => update("close")} type="button">Close</button>
-      {error && <span aria-live="polite" className="super-admin-row-action-error">{error}</span>}
     </span>
   );
 }

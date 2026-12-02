@@ -9,10 +9,12 @@ import {
   requireMerchantPageUser,
   requireMerchantWorkspacePermission,
 } from "@/lib/authorization";
+import MerchantLoadingState from "@/components/merchant/loading-state";
 import {
   getMerchantProducts,
   type MerchantProductFilter,
 } from "@/lib/data-access/merchant-dashboard";
+import { getCurrencySystemSettings } from "@/lib/data-access/super-admin-settings";
 import {
   listProductsQuerySchema,
 } from "@/lib/validation/products";
@@ -23,14 +25,21 @@ export const metadata: Metadata = {
 };
 
 const numberFormat = new Intl.NumberFormat("en-RW");
-const dateFormat = new Intl.DateTimeFormat("en-RW", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export default async function MerchantProductsPage({
+export default function MerchantProductsPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
+  return (
+    <Suspense fallback={<MerchantLoadingState />}>
+      <MerchantProductsPageContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function MerchantProductsPageContent({
   searchParams,
 }: {
   searchParams: SearchParams;
@@ -38,12 +47,10 @@ export default async function MerchantProductsPage({
   const actor = await requireMerchantWorkspacePermission("products.view");
   const permissions = await getMerchantWorkspacePermissions(actor.id);
   return (
-    <Suspense fallback={<div className="merchant-loading">Loading your products…</div>}>
-      <MerchantProductsContent
-        canManage={Boolean(permissions?.isOwner || permissions?.permissions.includes("products.manage"))}
-        searchParams={searchParams}
-      />
-    </Suspense>
+    <MerchantProductsContent
+      canManage={Boolean(permissions?.isOwner || permissions?.permissions.includes("products.manage"))}
+      searchParams={searchParams}
+    />
   );
 }
 
@@ -83,14 +90,21 @@ async function MerchantProductsContent({
   const query = parsedQuery.success
     ? parsedQuery.data
     : listProductsQuerySchema.parse({});
-  const [productData, categories] = await Promise.all([
+  const [productData, categories, currencySettings] = await Promise.all([
     getMerchantProducts(
-    seller,
-    query,
-    filter,
+      seller,
+      query,
+      filter,
     ),
     getActiveProductCategories(),
+    getCurrencySystemSettings(),
   ]);
+  const priceFormat = new Intl.NumberFormat("en-RW", {
+    style: "currency",
+    currency: currencySettings.currency,
+    minimumFractionDigits: currencySettings.decimalPlaces,
+    maximumFractionDigits: currencySettings.decimalPlaces,
+  });
   const { products, total, summary } = productData;
   const pageNumber = Math.floor(query.offset / query.limit) + 1;
   const pageCount = Math.max(1, Math.ceil(total / query.limit));
@@ -254,8 +268,8 @@ async function MerchantProductsContent({
                       <td>
                         {product.minimumPrice !== null &&
                         product.maximumPrice !== null
-                          ? `Quote only · ${numberFormat.format(product.minimumPrice)}–${numberFormat.format(product.maximumPrice)} RWF`
-                          : `${numberFormat.format(product.price)} RWF`}
+                          ? `Quote only · ${priceFormat.format(product.minimumPrice)}–${priceFormat.format(product.maximumPrice)}`
+                          : priceFormat.format(product.price)}
                       </td>
                       <td>{numberFormat.format(product.stockQuantity)}</td>
                       <td>{product.rating.toFixed(1)} ({product.reviewCount})</td>
@@ -274,7 +288,18 @@ async function MerchantProductsContent({
                                     : "Draft"}
                         </span>
                         {!product.isPublished && product.scheduledAt && (
-                          <small>Publish at {dateFormat.format(product.scheduledAt)} UTC</small>
+                          <small>
+                            Publish at{" "}
+                            {new Intl.DateTimeFormat("en-RW", {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                              timeZone: product.scheduledTimezone ?? "UTC",
+                            }).format(product.scheduledAt)}{" "}
+                            ({product.scheduledTimezone ?? "UTC"})
+                          </small>
+                        )}
+                        {product.moderationStatus === "rejected" && product.moderationReason && (
+                          <small>Reason: {product.moderationReason}</small>
                         )}
                       </td>
                       <td>                      <MerchantProductActions

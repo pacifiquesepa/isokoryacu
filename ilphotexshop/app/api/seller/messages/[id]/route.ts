@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   addMerchantConversationMessage,
+  getMerchantConversationHistory,
   getMerchantConversationUpdates,
 } from "@/lib/data-access/merchant-portal";
 import { parseJsonRequest } from "@/lib/http/parse-json-request";
@@ -70,7 +71,10 @@ export async function GET(
     await requireMerchantWorkspacePermission("messages.view");
     await requireMerchantPageUser("/merchant/messages");
     const { id } = await context.params;
-    const updates = await getMerchantConversationUpdates(id);
+    const beforeMessageId = new URL(_request.url).searchParams.get("before");
+    const updates = beforeMessageId
+      ? await getMerchantConversationHistory(id, beforeMessageId)
+      : await getMerchantConversationUpdates(id);
     if (!updates) return Response.json({ error: "Conversation not found" }, { status: 404 });
     return Response.json(updates, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

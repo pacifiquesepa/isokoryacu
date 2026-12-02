@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import type { AnnouncementPriority } from "@prisma/client";
+import { useToast, useToastStatus } from "@/components/shared/toast-provider";
 
 type AnnouncementItem = {
   id: string;
@@ -25,6 +26,8 @@ export default function AnnouncementFeedClient({
   const [visibleAnnouncements, setVisibleAnnouncements] = useState(announcements);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const notify = useToast();
+  useToastStatus(error);
 
   async function dismiss(id: string) {
     setPendingId(id);
@@ -41,6 +44,7 @@ export default function AnnouncementFeedClient({
       setVisibleAnnouncements((current) =>
         current.filter((announcement) => announcement.id !== id),
       );
+      notify("Announcement dismissed.", "success");
     } catch (dismissError) {
       setError(
         dismissError instanceof Error
@@ -79,7 +83,6 @@ export default function AnnouncementFeedClient({
           </button>
         </article>
       ))}
-      {error && <p className="announcement-feed-error" role="alert">{error}</p>}
     </section>
   );
 }

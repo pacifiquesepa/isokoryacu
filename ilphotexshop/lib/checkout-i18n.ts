@@ -85,6 +85,8 @@ const english = {
   orderFailed: "Order could not be placed.",
   checkoutFailed: "Checkout could not be completed.",
   paymentReceiptFailed: "Order created, but payment receipt could not be submitted.",
+  cartSyncWarning: "Your cart changes could not be saved to your account. Try again before placing your order.",
+  cartPersistenceWarning: "Your order was placed, but your cart could not be synced. Review it before your next checkout.",
 } as const;
 
 type CheckoutMessageKey = keyof typeof english;
@@ -179,6 +181,8 @@ const translations: Record<
     orderFailed: "La commande n'a pas pu être passée.",
     checkoutFailed: "Le paiement n'a pas pu être terminé.",
     paymentReceiptFailed: "Commande créée, mais le reçu de paiement n'a pas pu être envoyé.",
+    cartSyncWarning: "Les modifications de votre panier n'ont pas pu être enregistrées dans votre compte. Réessayez avant de passer commande.",
+    cartPersistenceWarning: "Votre commande est passée, mais votre panier n'a pas pu être synchronisé. Vérifiez-le avant votre prochain achat.",
   },
   rw: {
     language: "Ururimi",
@@ -265,6 +269,8 @@ const translations: Record<
     orderFailed: "Order ntiyashoboye koherezwa.",
     checkoutFailed: "Kurangiza kugura ntibyashobotse.",
     paymentReceiptFailed: "Order yakozwe, ariko inyemezabwishyu ntiyashoboye koherezwa.",
+    cartSyncWarning: "Ibyahinduwe mu gatebo ntibyabitswe kuri konti yawe. Ongera ugerageze mbere yo kohereza order.",
+    cartPersistenceWarning: "Order yawe yoherejwe, ariko igitebo nticyashoboye kuvugururwa. Ongera ukigenzure mbere yo kugura.",
   },
 };
 

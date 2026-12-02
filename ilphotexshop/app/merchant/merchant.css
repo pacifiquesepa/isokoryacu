@@ -10,9 +10,20 @@
   background: #fff;
   color: #29394b;
   font-size: 14px;
+  overflow-x: clip;
+}
+
+.merchant-app *,
+.merchant-app *::before,
+.merchant-app *::after {
+  box-sizing: border-box;
 }
 
 @media (max-width: 360px) {
+  .merchant-content {
+    padding-inline: 9px;
+  }
+
   .merchant-metrics,
   .merchant-product-summary {
     grid-template-columns: minmax(0, 1fr);
@@ -112,6 +123,25 @@
   margin-left: auto;
 }
 
+.merchant-topbar-shortcut {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 8px;
+  color: #536a81;
+  padding: 0 7px;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.merchant-topbar-shortcut:hover {
+  background: var(--merchant-blue-light);
+  color: var(--merchant-blue);
+}
+
 .merchant-store-link,
 .merchant-new-product,
 .merchant-primary-action,
@@ -173,6 +203,13 @@
   display: grid;
   min-height: calc(100vh - 68px);
   grid-template-columns: 260px minmax(0, 1fr);
+}
+
+.merchant-workspace,
+.merchant-content,
+.merchant-page {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .merchant-sidebar {
@@ -292,6 +329,15 @@
 .merchant-nav-item:hover {
   background: rgba(255, 255, 255, 0.09);
   color: #fff;
+}
+
+.merchant-nav-item:focus-visible,
+.merchant-subnav-link:focus-visible,
+.merchant-mobile-toggle:focus-visible,
+.merchant-collapse-button:focus-visible,
+.merchant-signout:focus-visible {
+  outline: 2px solid #ffd36b;
+  outline-offset: 2px;
 }
 
 .merchant-nav-item.is-active {
@@ -443,6 +489,17 @@
   font-size: 14px;
 }
 
+.merchant-page-heading > div > p,
+.merchant-record-heading > div > p,
+.merchant-panel-heading p,
+.merchant-shop-section-heading p,
+.merchant-form-field small:not(.merchant-form-status),
+.merchant-empty-state > span,
+.merchant-record-export > p,
+.merchant-breadcrumb {
+  display: none;
+}
+
 .merchant-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -541,6 +598,116 @@
   margin-bottom: 17px;
 }
 
+.merchant-shop-quick-panel {
+  margin-bottom: 18px;
+}
+
+.merchant-shop-quick-panel .merchant-panel-heading {
+  align-items: center;
+}
+
+.merchant-shop-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.merchant-quick-panel-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px;
+  border: 1px solid var(--merchant-border);
+  border-radius: 10px;
+  background: #fbfcfe;
+  color: #293e54;
+  text-decoration: none;
+}
+
+a.merchant-quick-panel-card:hover {
+  border-color: #b6cbe1;
+  background: #f7faff;
+}
+
+.merchant-quick-panel-title {
+  display: flex;
+  min-height: 22px;
+  align-items: center;
+  gap: 8px;
+  color: #65768a;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.merchant-quick-panel-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 9px;
+  background: #e9f1fb;
+  color: var(--merchant-blue);
+}
+
+.merchant-quick-panel-metric > strong {
+  color: #263d54;
+  font-size: 25px;
+  font-weight: 750;
+  line-height: 1.15;
+}
+
+.merchant-quick-panel-detail {
+  overflow-wrap: anywhere;
+  color: #7d8b99;
+  font-size: 12px;
+}
+
+.merchant-quick-status-badge {
+  width: fit-content;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #fff4dc;
+  color: #8a5a10;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.merchant-quick-status-badge.is-approved {
+  background: #e8f4ec;
+  color: #23734f;
+}
+
+.merchant-quick-status-badge.is-pending {
+  background: #fff4dc;
+  color: #8a5a10;
+}
+
+.merchant-quick-status-badge.is-not_submitted {
+  background: #fbecee;
+  color: #a84650;
+}
+
+.merchant-quick-action {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  color: var(--merchant-blue);
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.merchant-quick-action:hover {
+  text-decoration: underline;
+}
+
+.merchant-quick-actions {
+  align-items: flex-start;
+}
+
 .merchant-panel {
   padding: 18px;
 }
@@ -574,6 +741,101 @@
 
 .merchant-panel-link:hover {
   text-decoration: underline;
+}
+
+.merchant-help-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+}
+
+.merchant-help-grid article {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #e7edf3;
+  border-radius: 12px;
+  background: #fbfcfe;
+}
+
+.merchant-help-grid h3 {
+  margin: 0;
+  color: #293e54;
+  font-size: 14px;
+}
+
+.merchant-help-grid p {
+  margin: 7px 0 12px;
+  color: #6f8092;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.merchant-faq-panel {
+  margin-top: 16px;
+}
+
+.merchant-faq-list {
+  border-top: 1px solid #e7edf3;
+}
+
+.merchant-faq-item {
+  border-bottom: 1px solid #e7edf3;
+}
+
+.merchant-faq-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 3px;
+  color: #293e54;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.45;
+  cursor: pointer;
+  list-style: none;
+}
+
+.merchant-faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.merchant-faq-item summary::after {
+  flex: 0 0 auto;
+  color: var(--merchant-blue);
+  content: "+";
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.merchant-faq-item[open] summary::after {
+  content: "-";
+}
+
+.merchant-faq-item summary:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--merchant-blue);
+  outline-offset: 3px;
+}
+
+.merchant-faq-answer {
+  padding: 0 32px 15px 3px;
+}
+
+.merchant-faq-answer p {
+  max-width: 78ch;
+  margin: 0;
+  color: #6f8092;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.merchant-faq-answer a {
+  color: var(--merchant-blue);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .merchant-activity-chart {
@@ -926,6 +1188,21 @@
   background: #e7f0fa;
 }
 
+.merchant-customer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.merchant-customer-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #8a5a10;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .merchant-table-action.is-danger {
   border-color: #efc8ca;
   background: #fff7f7;
@@ -1109,6 +1386,43 @@
 .merchant-conversation-thread {
   display: grid;
   gap: 12px;
+}
+
+.merchant-conversation-presence {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #64788d;
+  font-size: 13px;
+}
+
+.merchant-conversation-presence span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #98a7b6;
+}
+
+.merchant-conversation-presence span.is-online {
+  background: #1b9a67;
+  box-shadow: 0 0 0 3px #e1f4eb;
+}
+
+.merchant-conversation-references {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  border: 1px solid #e4ebf2;
+  border-radius: 10px;
+  background: #f8fafc;
+  padding: 11px 14px;
+}
+
+.merchant-conversation-references p {
+  margin: 0;
+  color: #536a81;
+  font-size: 13px;
 }
 
 .merchant-conversation-message {
@@ -1359,6 +1673,13 @@
   margin: 0;
 }
 
+.merchant-inventory-adjust-form .merchant-form-success {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #26734f;
+  font-size: 12px;
+}
+
 .merchant-form-field {
   display: flex;
   min-width: 0;
@@ -1597,6 +1918,55 @@
   font-size: 14px;
 }
 
+.merchant-route-loading {
+  display: flex;
+  min-height: 55vh;
+  flex-direction: column;
+  gap: 14px;
+  color: #62758a;
+  padding: 8px 0;
+}
+
+.merchant-route-loading p {
+  margin: 0 0 2px;
+  font-size: 13px;
+}
+
+.merchant-route-loading-heading,
+.merchant-route-loading-card,
+.merchant-route-loading-panel {
+  border: 1px solid #e8edf2;
+  border-radius: 10px;
+  background: linear-gradient(100deg, #f1f4f7 25%, #f8fafc 45%, #f1f4f7 65%);
+  background-size: 300% 100%;
+  animation: merchant-loading-shimmer 1.4s ease-in-out infinite;
+}
+
+.merchant-route-loading-heading {
+  width: min(320px, 72%);
+  height: 24px;
+}
+
+.merchant-route-loading-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.merchant-route-loading-card {
+  min-height: 112px;
+}
+
+.merchant-route-loading-panel {
+  min-height: 220px;
+}
+
+@keyframes merchant-loading-shimmer {
+  to {
+    background-position-x: -300%;
+  }
+}
+
 .merchant-nav-backdrop {
   display: none;
 }
@@ -1651,6 +2021,10 @@
 }
 
 @media (max-width: 1120px) {
+  .merchant-route-loading-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .merchant-workspace {
     grid-template-columns: 235px minmax(0, 1fr);
   }
@@ -1685,14 +2059,22 @@
     top: 68px;
     bottom: 0;
     left: 0;
-    display: none;
-    width: min(320px, calc(100vw - 48px));
+    display: flex;
+    width: min(340px, calc(100vw - 24px));
     height: auto;
+    padding-bottom: env(safe-area-inset-bottom);
+    transform: translateX(-105%);
+    visibility: hidden;
     box-shadow: 12px 9px 30px rgba(18, 43, 69, 0.2);
+    transition:
+      transform 180ms ease,
+      visibility 0s linear 180ms;
   }
 
   .merchant-app.is-mobile-open .merchant-sidebar {
-    display: flex;
+    transform: translateX(0);
+    visibility: visible;
+    transition-delay: 0s;
   }
 
   .merchant-app.is-mobile-open .merchant-nav-backdrop {
@@ -1706,6 +2088,35 @@
 
   .merchant-mobile-toggle {
     display: grid;
+  }
+
+  .merchant-nav {
+    gap: 5px;
+    overscroll-behavior: contain;
+    padding: 14px 12px;
+    touch-action: pan-y;
+  }
+
+  .merchant-nav-item {
+    min-height: 48px;
+    border-radius: 10px;
+  }
+
+  .merchant-subnav {
+    gap: 4px;
+    margin-block: 4px 8px;
+    padding-block: 4px;
+  }
+
+  .merchant-subnav-link {
+    min-height: 42px;
+    border-radius: 8px;
+    padding-inline: 11px;
+  }
+
+  .merchant-signout {
+    width: 40px;
+    height: 40px;
   }
 
   .merchant-app.is-collapsed .merchant-brand {
@@ -1763,6 +2174,15 @@
     width: 100%;
   }
 
+  .merchant-new-product {
+    width: 38px;
+    padding: 0;
+  }
+
+  .merchant-new-product span {
+    display: none;
+  }
+
   .merchant-content {
     padding: 24px 17px 36px;
   }
@@ -1778,6 +2198,7 @@
   .merchant-sidebar,
   .merchant-app.is-collapsed .merchant-sidebar {
     top: 62px;
+    width: min(360px, calc(100vw - 16px));
   }
 
   .merchant-app.is-mobile-open .merchant-nav-backdrop {
@@ -1801,6 +2222,20 @@
     gap: 3px;
   }
 
+  .merchant-topbar-shortcut {
+    width: 38px;
+    padding: 0;
+  }
+
+  .merchant-topbar-shortcut span {
+    display: none;
+  }
+
+  .merchant-mobile-toggle {
+    width: 42px;
+    height: 42px;
+  }
+
   .merchant-store-link {
     display: none;
   }
@@ -1815,40 +2250,105 @@
   }
 
   .merchant-content {
-    padding: 20px 13px 28px;
+    background: #f7f9fc;
+    padding: 18px 13px 28px;
   }
 
   .merchant-page-heading,
   .merchant-record-heading {
     align-items: flex-start;
     flex-direction: column;
-    gap: 13px;
+    gap: 10px;
+    margin-bottom: 17px;
   }
 
   .merchant-page-heading h1,
   .merchant-record-heading h1 {
-    font-size: 24px;
+    font-size: clamp(21px, 5.8vw, 26px);
+    line-height: 1.12;
   }
 
   .merchant-metrics {
-    gap: 9px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
   }
 
   .merchant-metric-card {
-    min-height: 120px;
-    padding: 12px;
+    min-height: 112px;
+    gap: 6px;
+    border-radius: 12px;
+    padding: 11px;
+  }
+
+  .merchant-metric-top {
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .merchant-metric-icon {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
   }
 
   .merchant-metric-card > strong {
     font-size: 22px;
   }
 
-  .merchant-metric-top {
-    font-size: 12px;
+  .merchant-metric-card > small {
+    font-size: 11px;
+    line-height: 1.3;
   }
 
   .merchant-panel {
+    border-radius: 13px;
     padding: 14px;
+  }
+
+  .merchant-panel-heading {
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .merchant-panel-heading h2 {
+    font-size: 15px;
+  }
+
+  .merchant-panel-link {
+    display: inline-flex;
+    min-height: 36px;
+    align-items: center;
+  }
+
+  .merchant-dashboard-grid {
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .merchant-dashboard-section {
+    margin-bottom: 14px;
+  }
+
+  .merchant-info-banner {
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 12px;
+    border-radius: 11px;
+    padding: 10px 11px;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .merchant-info-banner a {
+    margin-left: 26px;
+  }
+
+  .merchant-empty-state {
+    min-height: 160px;
   }
 
   .merchant-table th,
@@ -1888,6 +2388,16 @@
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+
+  .merchant-sidebar {
+    transition: none;
+  }
+
+  .merchant-route-loading-heading,
+  .merchant-route-loading-card,
+  .merchant-route-loading-panel {
+    animation: none;
+  }
 }
 
 .merchant-metric-card-link {
@@ -1912,6 +2422,13 @@
 
 .merchant-dashboard-section {
   margin-bottom: 17px;
+}
+
+.merchant-page-heading[id],
+.merchant-dashboard-section[id],
+.merchant-metric-card[id],
+.merchant-form-panel[id] {
+  scroll-margin-top: 84px;
 }
 
 .merchant-compact-empty {
@@ -2723,6 +3240,90 @@
   text-decoration: none;
 }
 
+.merchant-shop-preview-panel {
+  overflow: hidden;
+  max-width: 1120px;
+  padding: 0;
+}
+
+.merchant-shop-preview-toolbar {
+  display: flex;
+  min-height: 68px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid #e5ebf1;
+  background: #f8fafc;
+  padding: 12px 16px;
+}
+
+.merchant-shop-preview-store {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.merchant-shop-preview-store img,
+.merchant-shop-preview-store-icon {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border: 1px solid #dde5ed;
+  border-radius: 10px;
+  background: #fff;
+  object-fit: cover;
+}
+
+.merchant-shop-preview-store-icon {
+  display: grid;
+  place-items: center;
+  color: #1d5ca7;
+}
+
+.merchant-shop-preview-store > span:last-child {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.merchant-shop-preview-store strong,
+.merchant-shop-preview-store small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.merchant-shop-preview-store strong {
+  color: #294158;
+  font-size: 14px;
+}
+
+.merchant-shop-preview-store small,
+.merchant-shop-preview-address {
+  color: #74869a;
+  font-size: 12px;
+}
+
+.merchant-shop-preview-address {
+  overflow: hidden;
+  max-width: 40%;
+  border: 1px solid #dde5ed;
+  border-radius: 8px;
+  background: #fff;
+  padding: 8px 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.merchant-shop-preview-frame {
+  width: 100%;
+  height: 720px;
+  border: 0;
+  background: #fff;
+}
+
 .merchant-shop-section-heading {
   display: flex;
   align-items: center;
@@ -2806,6 +3407,7 @@
 .merchant-shop-image-controls {
   display: flex;
   min-width: 0;
+  width: 100%;
   flex-direction: column;
   gap: 8px;
 }
@@ -2817,6 +3419,7 @@
 }
 
 .merchant-shop-image-controls input[type="file"] {
+  width: 100%;
   max-width: 100%;
   color: #617488;
   font-size: 12px;
@@ -2944,6 +3547,20 @@
     padding: 15px;
   }
 
+  .merchant-shop-preview-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .merchant-shop-preview-address {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .merchant-shop-preview-frame {
+    height: 620px;
+  }
+
   .merchant-shop-status-panel {
     align-items: flex-start;
     flex-wrap: wrap;
@@ -2987,6 +3604,51 @@
   }
 }
 
+@media (max-width: 360px) {
+  .merchant-metrics,
+  .merchant-product-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .merchant-metric-card {
+    min-height: 100px;
+    padding: 9px;
+  }
+
+  .merchant-metric-card > strong {
+    font-size: 20px;
+  }
+
+  .merchant-metric-top {
+    font-size: 10px;
+  }
+
+  .merchant-route-loading-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .merchant-catalog-chart {
+    justify-content: flex-start;
+    gap: 8px;
+    padding-inline: 0;
+  }
+
+  .merchant-donut-wrap {
+    width: 104px;
+    height: 104px;
+  }
+
+  .merchant-chart-legend {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .merchant-chart-legend > div,
+  .merchant-chart-legend strong {
+    font-size: 12px;
+  }
+}
+
 .merchant-audit-pagination {
   display: flex;
   align-items: center;
@@ -3020,5 +3682,854 @@
   .merchant-audit-pagination {
     align-items: flex-start;
     flex-direction: column;
+  }
+}
+
+.merchant-app {
+  --merchant-border: #e5eaf0;
+  --merchant-blue: #1d5ca7;
+  --merchant-blue-dark: #174f91;
+  --merchant-blue-light: #edf4fc;
+  color: #23364b;
+  background: #fff;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.merchant-topbar {
+  border-bottom-color: #e9edf2;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(25, 45, 70, 0.035);
+}
+
+.merchant-content {
+  background: #fff;
+}
+
+.merchant-page-heading {
+  margin-bottom: 24px;
+}
+
+.merchant-page-heading h1,
+.merchant-record-heading h1 {
+  color: #172b43;
+  letter-spacing: -0.04em;
+}
+
+.merchant-metric-card,
+.merchant-panel {
+  border-color: #e6ebf1;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(28, 47, 69, 0.055);
+}
+
+.merchant-metric-card {
+  min-height: 124px;
+  padding: 17px;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.merchant-metric-card:hover {
+  border-color: #d3deea;
+  box-shadow: 0 8px 22px rgba(28, 47, 69, 0.09);
+  transform: translateY(-2px);
+}
+
+.merchant-metric-top {
+  color: #63748a;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.merchant-metric-card > strong {
+  color: #172b43;
+  font-size: 27px;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+.merchant-metric-card > small {
+  display: none;
+}
+
+.merchant-metric-icon {
+  border-radius: 10px;
+}
+
+.merchant-panel {
+  padding: 20px;
+}
+
+.merchant-panel-heading h2,
+.merchant-section-heading h2 {
+  color: #20354c;
+  letter-spacing: -0.015em;
+}
+
+.merchant-panel-link,
+.merchant-back-link {
+  text-underline-offset: 3px;
+}
+
+.merchant-table th {
+  background: #f7f9fc;
+  color: #4a6078;
+}
+
+.merchant-form-panel {
+  border-color: #e3eaf1;
+}
+
+.merchant-form-grid {
+  gap: 18px;
+}
+
+.merchant-form-field {
+  gap: 7px;
+}
+
+.merchant-form-field label,
+.merchant-finance-action-grid .merchant-form-grid > label {
+  color: #30455d;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.merchant-form-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.merchant-form-field select,
+.merchant-form-field textarea,
+.merchant-finance-action-grid .merchant-form-grid input,
+.merchant-finance-action-grid .merchant-form-grid select,
+.merchant-filter-form input,
+.merchant-filter-form select,
+.merchant-inventory-adjust-form input {
+  min-height: 46px;
+  border: 1px solid #d5deea;
+  border-radius: 10px;
+  background: #fff;
+  color: #23364b;
+  font: inherit;
+  padding: 10px 12px;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+
+.merchant-form-field textarea {
+  min-height: 112px;
+  line-height: 1.55;
+}
+
+.merchant-form-field input::placeholder,
+.merchant-form-field textarea::placeholder,
+.merchant-filter-form input::placeholder {
+  color: #93a0ae;
+}
+
+.merchant-form-field input:focus,
+.merchant-form-field select:focus,
+.merchant-form-field textarea:focus,
+.merchant-finance-action-grid .merchant-form-grid input:focus,
+.merchant-finance-action-grid .merchant-form-grid select:focus,
+.merchant-filter-form input:focus,
+.merchant-filter-form select:focus,
+.merchant-inventory-adjust-form input:focus {
+  border-color: #6b9bd0;
+  outline: 0;
+  box-shadow: 0 0 0 4px rgba(29, 92, 167, 0.12);
+}
+
+.merchant-form-field input:disabled,
+.merchant-form-field select:disabled,
+.merchant-form-field textarea:disabled {
+  background: #f5f7fa;
+  color: #8492a2;
+  cursor: not-allowed;
+}
+
+.merchant-primary-action,
+.merchant-new-product,
+.merchant-secondary-action,
+.merchant-table-action {
+  border-radius: 9px;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.merchant-primary-action:focus-visible,
+.merchant-secondary-action:focus-visible,
+.merchant-new-product:focus-visible,
+.merchant-filter-form button:focus-visible,
+.merchant-form-actions button:focus-visible {
+  outline: 3px solid rgba(29, 92, 167, 0.24);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .merchant-content {
+    background: #fff;
+    padding: 20px 15px 32px;
+  }
+
+  .merchant-page-heading {
+    margin-bottom: 18px;
+  }
+
+  .merchant-metrics {
+    gap: 11px;
+  }
+
+  .merchant-metric-card {
+    min-height: 100px;
+    padding: 13px;
+  }
+
+  .merchant-metric-card > strong {
+    font-size: 23px;
+  }
+
+  .merchant-panel {
+    padding: 16px;
+  }
+
+  .merchant-form-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  .merchant-form-field select,
+  .merchant-form-field textarea {
+    min-height: 46px;
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .merchant-metric-card,
+  .merchant-primary-action,
+  .merchant-new-product,
+  .merchant-secondary-action,
+  .merchant-table-action {
+    transition: none;
+  }
+
+  .merchant-metric-card:hover {
+    transform: none;
+  }
+}
+
+.merchant-app svg {
+  flex: 0 0 auto;
+  stroke-width: 1.9;
+}
+
+.merchant-page-heading h1,
+.merchant-record-heading h1,
+.merchant-panel-heading h2,
+.merchant-section-heading h2,
+.merchant-shop-section-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.merchant-page-heading h1 svg,
+.merchant-record-heading h1 svg,
+.merchant-panel-heading h2 svg,
+.merchant-section-heading h2 svg,
+.merchant-shop-section-heading h2 svg {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #edf4fc;
+  color: #1d5ca7;
+  padding: 7px;
+}
+
+.merchant-nav-item svg,
+.merchant-mobile-toggle svg,
+.merchant-topbar-actions svg {
+  stroke-width: 2;
+}
+
+.merchant-shop-image-field {
+  align-items: flex-start;
+  border-color: #e2e9f1;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(28, 47, 69, 0.045);
+  padding: 15px;
+}
+
+.merchant-shop-image-preview {
+  border: 1px dashed #bbcee2;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #f8fbff, #edf4fc);
+  color: #1d5ca7;
+}
+
+.merchant-shop-image-preview svg {
+  width: 34px;
+  height: 34px;
+  stroke-width: 1.8;
+}
+
+.merchant-shop-image-controls > label:first-child {
+  color: #253b53;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.merchant-app input[type="file"] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  border: 1px dashed #aec2d8;
+  border-radius: 11px;
+  background: #f7faff;
+  color: #506880;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  padding: 7px;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.merchant-app input[type="file"]:hover {
+  border-color: #6b9bd0;
+  background: #f0f6fd;
+}
+
+.merchant-app input[type="file"]:focus-visible {
+  border-color: #6b9bd0;
+  outline: 0;
+  box-shadow: 0 0 0 4px rgba(29, 92, 167, 0.12);
+}
+
+.merchant-app input[type="file"]::file-selector-button {
+  min-height: 32px;
+  margin-right: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #1d5ca7;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 0 12px;
+  transition: background-color 150ms ease;
+}
+
+.merchant-app input[type="file"]::file-selector-button:hover {
+  background: #174f91;
+}
+
+.merchant-app input[type="checkbox"],
+.merchant-app input[type="radio"] {
+  accent-color: #1d5ca7;
+}
+
+@media (max-width: 640px) {
+  .merchant-shop-image-field {
+    align-items: stretch;
+    gap: 12px;
+    padding: 13px;
+  }
+
+  .merchant-shop-image-preview {
+    width: 100%;
+    height: 112px;
+  }
+
+  .merchant-shop-image-preview.is-logo {
+    width: 112px;
+    height: 112px;
+    align-self: center;
+  }
+}
+
+.merchant-product-summary > div {
+  min-height: 112px;
+  border: 1px solid #e6ebf1;
+  border-top: 3px solid #d8e6f5;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(28, 47, 69, 0.055);
+  padding: 16px 17px;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.merchant-product-summary > div:nth-child(2) {
+  border-top-color: #b7dfc7;
+}
+
+.merchant-product-summary > div:nth-child(4),
+.merchant-product-summary > div:nth-child(8) {
+  border-top-color: #f0c2c7;
+}
+
+.merchant-product-summary > div:nth-child(5),
+.merchant-product-summary > div:nth-child(6) {
+  border-top-color: #f2d89e;
+}
+
+.merchant-product-summary > div:nth-child(10) {
+  border-top-color: #d3c5eb;
+}
+
+.merchant-product-summary > div:hover {
+  border-color: #d3deea;
+  box-shadow: 0 8px 22px rgba(28, 47, 69, 0.09);
+  transform: translateY(-2px);
+}
+
+.merchant-product-summary strong {
+  color: #172b43;
+  font-size: 25px;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+.merchant-product-summary span {
+  color: #63748a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.merchant-product-filters .merchant-filter-form > button[type="submit"] {
+  align-self: flex-end;
+  height: 34px;
+  min-height: 34px;
+  border-radius: 8px;
+  padding: 0 11px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+@media (max-width: 560px) {
+  .merchant-product-summary > div {
+    min-height: 86px;
+    padding: 12px;
+  }
+
+  .merchant-product-summary strong {
+    font-size: 22px;
+  }
+
+  .merchant-product-summary span {
+    font-size: 12px;
+  }
+
+  .merchant-product-filters .merchant-filter-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 10px;
+  }
+
+  .merchant-product-filters .merchant-filter-form label {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .merchant-product-filters .merchant-filter-form select {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .merchant-product-filters .merchant-filter-form > button[type="submit"] {
+    justify-self: start;
+    align-self: end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .merchant-product-summary > div {
+    transition: none;
+  }
+
+  .merchant-product-summary > div:hover {
+    transform: none;
+  }
+}
+
+.merchant-staff-page .merchant-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.merchant-staff-form {
+  align-items: start;
+}
+
+.merchant-staff-form > label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+  color: #30455d;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.merchant-staff-form > label input,
+.merchant-staff-form > label select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  border: 1px solid #d5deea;
+  border-radius: 10px;
+  background: #fff;
+  color: #23364b;
+  font: inherit;
+  padding: 10px 12px;
+}
+
+.merchant-staff-form > label input:focus,
+.merchant-staff-form > label select:focus {
+  border-color: #6b9bd0;
+  outline: 0;
+  box-shadow: 0 0 0 4px rgba(29, 92, 167, 0.12);
+}
+
+.merchant-staff-form > fieldset {
+  display: grid;
+  min-width: 0;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+  border: 1px solid #d5deea;
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.merchant-staff-form > fieldset > legend {
+  grid-column: 1 / -1;
+  color: #30455d;
+  padding-inline: 5px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.merchant-staff-form > fieldset > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #63748a;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.merchant-staff-form > fieldset > label,
+.merchant-staff-form > fieldset > .merchant-form-grid > label {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 8px;
+  color: #42586f;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.merchant-staff-form > fieldset input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 2px 0 0;
+}
+
+.merchant-staff-form > fieldset > .merchant-form-grid {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+
+.merchant-staff-form > .merchant-form-actions,
+.merchant-staff-form > p {
+  grid-column: 1 / -1;
+}
+
+.merchant-staff-form > button {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.merchant-staff-invitation-table .merchant-table {
+  min-width: 720px;
+}
+
+.merchant-staff-invitation-table:focus-visible {
+  outline: 3px solid rgba(29, 92, 167, 0.24);
+  outline-offset: 3px;
+}
+
+.merchant-audit-tabs {
+  margin: 0 0 16px;
+  padding: 3px 0;
+}
+
+.merchant-staff-shortcuts,
+.merchant-invitation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.merchant-staff-shortcuts {
+  margin-bottom: 16px;
+}
+
+.merchant-invitation-action {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.merchant-invitation-link {
+  display: grid;
+  min-width: min(100%, 300px);
+  gap: 8px;
+}
+
+.merchant-invitation-link label {
+  display: grid;
+  gap: 6px;
+  color: #30455d;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.merchant-invitation-link input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid #d5deea;
+  border-radius: 8px;
+  background: #fff;
+  color: #23364b;
+  font: inherit;
+  padding: 8px;
+}
+
+@media (max-width: 640px) {
+  .merchant-staff-page .merchant-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .merchant-staff-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .merchant-staff-form > fieldset,
+  .merchant-staff-form > fieldset > .merchant-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .merchant-staff-form > button {
+    width: 100%;
+  }
+
+  .merchant-staff-form > .merchant-form-actions {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .merchant-staff-form > .merchant-form-actions > button {
+    flex: 1 1 145px;
+  }
+
+  .merchant-staff-shortcuts > a {
+    flex: 1 1 145px;
+    justify-content: center;
+  }
+}
+
+.merchant-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 14px;
+}
+
+.merchant-settings-card {
+  display: flex;
+  min-height: 120px;
+  flex-direction: column;
+  gap: 9px;
+  border: 1px solid var(--merchant-border);
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 3px 14px rgba(35, 57, 82, 0.045);
+  color: #29394b;
+  padding: 18px;
+  text-decoration: none;
+}
+
+.merchant-settings-card:hover {
+  border-color: var(--merchant-blue);
+  box-shadow: 0 5px 18px rgba(35, 57, 82, 0.1);
+}
+
+.merchant-settings-card span,
+.merchant-form-hint {
+  color: #68798a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.merchant-settings-subsection + .merchant-settings-subsection {
+  margin-top: 24px;
+  border-top: 1px solid var(--merchant-border);
+  padding-top: 20px;
+}
+
+.merchant-app[data-appearance="dark"] {
+  --merchant-border: #334155;
+  --merchant-blue-light: #1e293b;
+  background: #0f172a;
+  color: #e2e8f0;
+  color-scheme: dark;
+}
+
+.merchant-app[data-appearance="dark"] .merchant-topbar,
+.merchant-app[data-appearance="dark"] .merchant-content,
+.merchant-app[data-appearance="dark"] .merchant-page {
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.merchant-app[data-appearance="dark"] .merchant-panel,
+.merchant-app[data-appearance="dark"] .merchant-metric-card,
+.merchant-app[data-appearance="dark"] .merchant-settings-card {
+  border-color: #334155;
+  background: #172235;
+  color: #e2e8f0;
+}
+
+.merchant-app[data-appearance="dark"] .merchant-page-heading h1,
+.merchant-app[data-appearance="dark"] .merchant-panel-heading h2,
+.merchant-app[data-appearance="dark"] .merchant-metric-card > strong,
+.merchant-app[data-appearance="dark"] .merchant-table td strong {
+  color: #f1f5f9;
+}
+
+.merchant-app[data-appearance="dark"] .merchant-page-heading p,
+.merchant-app[data-appearance="dark"] .merchant-panel-heading p,
+.merchant-app[data-appearance="dark"] .merchant-settings-card span,
+.merchant-app[data-appearance="dark"] .merchant-form-hint,
+.merchant-app[data-appearance="dark"] .merchant-metric-card > small {
+  color: #a7b6c8;
+}
+
+.merchant-app[data-appearance="dark"] .merchant-search,
+.merchant-app[data-appearance="dark"] .merchant-table th {
+  border-color: #334155;
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+.merchant-app[data-appearance="dark"] .merchant-search input,
+.merchant-app[data-appearance="dark"] .merchant-table td,
+.merchant-app[data-appearance="dark"] .merchant-form-grid label {
+  color: #cbd5e1;
+}
+
+.merchant-app[data-appearance="dark"] .merchant-table th,
+.merchant-app[data-appearance="dark"] .merchant-table td {
+  border-color: #334155;
+}
+
+.merchant-app[data-appearance="dark"] .merchant-form-grid input:not([type="checkbox"]),
+.merchant-app[data-appearance="dark"] .merchant-form-grid select,
+.merchant-app[data-appearance="dark"] .customer-account-form input {
+  border-color: #475569;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+@media (prefers-color-scheme: dark) {
+  .merchant-app[data-appearance="system"] {
+    --merchant-border: #334155;
+    --merchant-blue-light: #1e293b;
+    background: #0f172a;
+    color: #e2e8f0;
+    color-scheme: dark;
+  }
+
+  .merchant-app[data-appearance="system"] .merchant-topbar,
+  .merchant-app[data-appearance="system"] .merchant-content,
+  .merchant-app[data-appearance="system"] .merchant-page {
+    background: #0f172a;
+    color: #e2e8f0;
+  }
+
+  .merchant-app[data-appearance="system"] .merchant-panel,
+  .merchant-app[data-appearance="system"] .merchant-metric-card,
+  .merchant-app[data-appearance="system"] .merchant-settings-card {
+    border-color: #334155;
+    background: #172235;
+    color: #e2e8f0;
+  }
+
+  .merchant-app[data-appearance="system"] .merchant-page-heading h1,
+  .merchant-app[data-appearance="system"] .merchant-panel-heading h2,
+  .merchant-app[data-appearance="system"] .merchant-metric-card > strong,
+  .merchant-app[data-appearance="system"] .merchant-table td strong {
+    color: #f1f5f9;
+  }
+
+  .merchant-app[data-appearance="system"] .merchant-page-heading p,
+  .merchant-app[data-appearance="system"] .merchant-panel-heading p,
+  .merchant-app[data-appearance="system"] .merchant-settings-card span,
+  .merchant-app[data-appearance="system"] .merchant-form-hint,
+  .merchant-app[data-appearance="system"] .merchant-metric-card > small {
+    color: #a7b6c8;
+  }
+
+  .merchant-app[data-appearance="system"] .merchant-search,
+  .merchant-app[data-appearance="system"] .merchant-table th {
+    border-color: #334155;
+    background: #1e293b;
+    color: #cbd5e1;
+  }
+
+  .merchant-app[data-appearance="system"] .merchant-search input,
+  .merchant-app[data-appearance="system"] .merchant-table td,
+  .merchant-app[data-appearance="system"] .merchant-form-grid label {
+    color: #cbd5e1;
+  }
+
+  .merchant-app[data-appearance="system"] .merchant-table th,
+  .merchant-app[data-appearance="system"] .merchant-table td {
+    border-color: #334155;
+  }
+
+  .merchant-app[data-appearance="system"] .merchant-form-grid input:not([type="checkbox"]),
+  .merchant-app[data-appearance="system"] .merchant-form-grid select,
+  .merchant-app[data-appearance="system"] .customer-account-form input {
+    border-color: #475569;
+    background: #0f172a;
+    color: #e2e8f0;
+  }
+}
+
+@media (max-width: 640px) {
+  .merchant-settings-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

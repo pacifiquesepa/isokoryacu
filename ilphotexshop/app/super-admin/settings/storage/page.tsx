@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { Database } from "lucide-react";
 import StorageSettingsForm from "@/components/super-admin/storage-settings-form";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getStorageSystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = { title: "Storage and cache settings | ILPhotoX Shop" };
 
 export default async function StorageSettingsPage() {
-  await requireSuperAdminPageUser("/super-admin/settings/storage");
+  await requireSuperAdminOnlyPageUser("/super-admin/settings/storage");
   const settings = await getStorageSystemSettings();
   return (
     <div className="super-admin-records-page">

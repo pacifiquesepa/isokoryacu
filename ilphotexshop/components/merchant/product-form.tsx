@@ -4,7 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 import type { ProductModerationStatus } from "@prisma/client";
+import { dateTimeInputToIso, dateToDateTimeInput } from "@/lib/date-time";
 import { maxProductImageCount } from "@/lib/http/product-image-upload";
 
 export type MerchantProductFormValues = {
@@ -17,9 +19,11 @@ export type MerchantProductFormValues = {
   nameRw?: string | null;
   nameFr?: string | null;
   description?: string | null;
+  condition?: "new" | "used";
   warranty?: string | null;
   specifications?: { name: string; value: string }[] | null;
   returnPolicy?: string | null;
+  deliveryInformation?: string | null;
   category?: string;
   price?: number;
   previousPrice?: number | null;
@@ -31,7 +35,9 @@ export type MerchantProductFormValues = {
   stockQuantity?: number;
   lowStockThreshold?: number | null;
   moderationStatus?: ProductModerationStatus;
+  moderationReason?: string | null;
   scheduledAt?: Date | string | null;
+  scheduledTimezone?: string | null;
 };
 
 type SubcategoryOption = {
@@ -43,28 +49,24 @@ type SubcategoryOption = {
 
 type Specification = { name: string; value: string };
 
-function toLocalDateTimeValue(value: Date | string | null | undefined) {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 16);
-}
-
 export default function MerchantProductForm({
   product,
   subcategories = [],
   categories,
+  platformCurrency,
+  defaultTimezone,
 }: {
   product?: MerchantProductFormValues;
   subcategories?: SubcategoryOption[];
   categories: { slug: string; name: string }[];
+  platformCurrency: string;
+  defaultTimezone: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
   const [category, setCategory] = useState(
     product?.category ?? categories[0]?.slug ?? "",
   );
@@ -92,7 +94,9 @@ export default function MerchantProductForm({
       : [{ name: "", value: "" }],
   );
   const [selectedImageCount, setSelectedImageCount] = useState(0);
+  const [stockQuantity, setStockQuantity] = useState(product?.stockQuantity ?? 0);
   const editing = Boolean(product?.id);
+  const scheduledTimezone = product?.scheduledTimezone ?? defaultTimezone;
   const subcategoryOptions = [
     ...subcategories.filter((item) => item.category === category),
     ...(product?.subcategory &&
@@ -142,20 +146,22 @@ export default function MerchantProductForm({
 
     const scheduledLocal = String(formData.get("scheduledAt") ?? "").trim();
     if (publicationMode === "schedule") {
-      const scheduledDate = new Date(scheduledLocal);
-      if (!scheduledLocal || Number.isNaN(scheduledDate.getTime())) {
-        setError("Choose a valid publication date and time.");
+      const scheduledAt = dateTimeInputToIso(scheduledLocal, scheduledTimezone);
+      if (!scheduledAt) {
+        setError("Choose a valid publication date, time, and timezone.");
         setBusy(false);
         return;
       }
-      if (scheduledDate.getTime() <= Date.now()) {
+      if (new Date(scheduledAt).getTime() <= Date.now()) {
         setError("Publication time must be in the future.");
         setBusy(false);
         return;
       }
-      formData.set("scheduledAt", scheduledDate.toISOString());
+      formData.set("scheduledAt", scheduledAt);
+      formData.set("scheduledTimezone", scheduledTimezone);
     } else {
       formData.set("scheduledAt", "");
+      formData.set("scheduledTimezone", "");
     }
     formData.set("publicationMode", publicationMode);
     formData.set("specifications", JSON.stringify(populatedSpecifications));
@@ -224,6 +230,17 @@ export default function MerchantProductForm({
             maxLength={120}
             name="brand"
           />
+        </div>
+        <div className="merchant-form-field">
+          <label htmlFor="merchant-product-condition">Product condition</label>
+          <select
+            defaultValue={product?.condition ?? "new"}
+            id="merchant-product-condition"
+            name="condition"
+          >
+            <option value="new">New</option>
+            <option value="used">Used</option>
+          </select>
         </div>
         <div className="merchant-form-field is-wide">
           <label htmlFor="merchant-product-name">Product name</label>
@@ -317,10 +334,19 @@ export default function MerchantProductForm({
             Request a quote
           </label>
         </fieldset>
+        <div className="merchant-form-field">
+          <label htmlFor="merchant-product-currency">Currency</label>
+          <input
+            id="merchant-product-currency"
+            readOnly
+            value={platformCurrency}
+          />
+          <small>Product prices use the platform currency from System Settings.</small>
+        </div>
         {pricingMode === "fixed" ? (
           <>
             <div className="merchant-form-field">
-              <label htmlFor="merchant-product-price">Price (RWF)</label>
+              <label htmlFor="merchant-product-price">Price ({platformCurrency})</label>
               <input
                 defaultValue={product?.price ?? ""}
                 id="merchant-product-price"
@@ -334,7 +360,7 @@ export default function MerchantProductForm({
               <small>Your listed price; the platform fee is added to the customer-facing price.</small>
             </div>
             <div className="merchant-form-field">
-              <label htmlFor="merchant-product-previous-price">Previous price (RWF)</label>
+              <label htmlFor="merchant-product-previous-price">Previous price ({platformCurrency})</label>
               <input
                 defaultValue={product?.previousPrice ?? ""}
                 id="merchant-product-previous-price"
@@ -344,13 +370,13 @@ export default function MerchantProductForm({
                 step={1}
                 type="number"
               />
-              <small>Leave blank if the product is not discounted.</small>
+              <small>Leave blank if the product is not discounted; this is shown as the original price.</small>
             </div>
           </>
         ) : (
           <>
             <div className="merchant-form-field">
-              <label htmlFor="merchant-product-minimum-price">Minimum price (RWF)</label>
+              <label htmlFor="merchant-product-minimum-price">Minimum price ({platformCurrency})</label>
               <input
                 defaultValue={product?.minimumPrice ?? ""}
                 id="merchant-product-minimum-price"
@@ -363,7 +389,7 @@ export default function MerchantProductForm({
               />
             </div>
             <div className="merchant-form-field">
-              <label htmlFor="merchant-product-maximum-price">Maximum price (RWF)</label>
+              <label htmlFor="merchant-product-maximum-price">Maximum price ({platformCurrency})</label>
               <input
                 defaultValue={product?.maximumPrice ?? ""}
                 id="merchant-product-maximum-price"
@@ -386,10 +412,12 @@ export default function MerchantProductForm({
             max={1_000_000}
             min={0}
             name="stockQuantity"
+            onChange={(event) => setStockQuantity(Number(event.target.value) || 0)}
             required
             step={1}
             type="number"
           />
+          <small>Availability: {stockQuantity > 0 ? "In stock" : "Out of stock"} (based on quantity).</small>
         </div>
         <div className="merchant-form-field">
           <label htmlFor="merchant-product-location">Shop location</label>
@@ -445,6 +473,17 @@ export default function MerchantProductForm({
             id="merchant-product-return-policy"
             maxLength={2000}
             name="returnPolicy"
+            rows={3}
+          />
+        </div>
+        <div className="merchant-form-field is-wide">
+          <label htmlFor="merchant-product-delivery-information">Delivery information</label>
+          <textarea
+            defaultValue={product?.deliveryInformation ?? ""}
+            id="merchant-product-delivery-information"
+            maxLength={2000}
+            name="deliveryInformation"
+            placeholder="Describe delivery coverage, timing, or collection instructions."
             rows={3}
           />
         </div>
@@ -581,7 +620,9 @@ export default function MerchantProductForm({
                 {editing ? " Leave empty to keep the current photos." : ""}
               </small>
               {selectedImageCount > 0 && (
-                <small>{selectedImageCount} new photo(s) selected.</small>
+                <small className="merchant-form-status">
+                  {selectedImageCount} new photo(s) selected.
+                </small>
               )}
               {product?.images?.length ? (
                 <div className="merchant-product-image-previews">
@@ -633,24 +674,45 @@ export default function MerchantProductForm({
             Schedule publication
           </label>
           {publicationMode === "schedule" && (
-            <div className="merchant-form-field">
-              <label htmlFor="merchant-product-scheduled-at">Publish at</label>
-              <input
-                defaultValue={toLocalDateTimeValue(product?.scheduledAt)}
-                id="merchant-product-scheduled-at"
-                name="scheduledAt"
-                required
-                type="datetime-local"
-              />
-              <small>
+            <>
+              <div className="merchant-form-field">
+                <label htmlFor="merchant-product-scheduled-at">Publish at</label>
+                <input
+                  defaultValue={
+                    product?.scheduledAt
+                      ? dateToDateTimeInput(product.scheduledAt, scheduledTimezone)
+                      : ""
+                  }
+                  id="merchant-product-scheduled-at"
+                  name="scheduledAt"
+                  required
+                  type="datetime-local"
+                />
+              </div>
+              <div className="merchant-form-field">
+                <label htmlFor="merchant-product-scheduled-timezone">Timezone</label>
+                <input
+                  id="merchant-product-scheduled-timezone"
+                  name="scheduledTimezone"
+                  readOnly
+                  value={scheduledTimezone}
+                />
+                <small>Uses the timezone configured in system settings.</small>
+              </div>
+              <p className="merchant-form-field is-wide">
                 Scheduled products remain hidden until approved by a super admin and
                 the scheduled time arrives.
-              </small>
-            </div>
+              </p>
+            </>
           )}
         </fieldset>
       </div>
 
+      {product?.moderationStatus === "rejected" && product.moderationReason && (
+        <div className="merchant-form-error" role="alert">
+          Rejection reason: {product.moderationReason}
+        </div>
+      )}
       {editing && (
         <div className="merchant-info-banner" role="note">
           Saving as a draft keeps the listing private. Review and scheduled listings
@@ -659,8 +721,6 @@ export default function MerchantProductForm({
       )}
 
       <div className="merchant-form-footer">
-        {error && <p aria-live="polite" className="merchant-form-error">{error}</p>}
-        {notice && <p aria-live="polite" className="merchant-form-success">{notice}</p>}
         <Link className="merchant-secondary-action" href="/merchant/products">
           Cancel
         </Link>

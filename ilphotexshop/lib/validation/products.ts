@@ -72,6 +72,21 @@ const optionalText = (max: number) =>
     .nullable()
     .optional();
 
+const scheduleTimezoneSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine((timezone) => {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+      return true;
+    } catch (error) {
+      if (error instanceof RangeError) return false;
+      throw error;
+    }
+  }, "Choose a valid timezone");
+
 const productFieldsSchema = z.object({
   sku: z
     .string()
@@ -88,9 +103,11 @@ const productFieldsSchema = z.object({
   nameFr: z.string().trim().min(1).max(160).nullable().optional(),
   nameRw: z.string().trim().min(1).max(160).nullable().optional(),
   description: optionalText(10000),
+  condition: z.enum(["new", "used"]).default("new"),
   warranty: optionalText(1000),
   specifications: productSpecificationSchema.nullable().optional(),
   returnPolicy: optionalText(2000),
+  deliveryInformation: optionalText(2000),
   category: productCategorySchema,
   price: z.number().int().min(1).max(1_000_000_000),
   previousPrice: z
@@ -245,9 +262,10 @@ export const productPublicationSchema = z
   .object({
     mode: z.enum(["draft", "review", "schedule"]),
     scheduledAt: z.string().datetime().nullable(),
+    scheduledTimezone: scheduleTimezoneSchema.nullable().optional(),
   })
   .strict()
-  .superRefine(({ mode, scheduledAt }, context) => {
+  .superRefine(({ mode, scheduledAt, scheduledTimezone }, context) => {
     if (mode === "schedule" && !scheduledAt) {
       context.addIssue({
         code: "custom",
@@ -255,10 +273,17 @@ export const productPublicationSchema = z
         path: ["scheduledAt"],
       });
     }
-    if (mode !== "schedule" && scheduledAt) {
+    if (mode === "schedule" && !scheduledTimezone) {
       context.addIssue({
         code: "custom",
-        message: "A publication date is only valid for a scheduled listing",
+        message: "Choose the timezone used for publication",
+        path: ["scheduledTimezone"],
+      });
+    }
+    if (mode !== "schedule" && (scheduledAt || scheduledTimezone)) {
+      context.addIssue({
+        code: "custom",
+        message: "Publication date and timezone are only valid for a scheduled listing",
         path: ["scheduledAt"],
       });
     }

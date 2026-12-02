@@ -2,7 +2,10 @@ import "server-only";
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Prisma, StaffInvitationStatus, UserRole, UserStateAuditAction } from "@prisma/client";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import {
+  hasAdminConsoleAccess,
+  requireSuperAdminPageUser,
+} from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 import { userIdSchema } from "@/lib/validation/users";
 
@@ -170,7 +173,7 @@ export async function setUserManagementState(
     where: { id: actorId },
     select: { role: true },
   });
-  if (!actor || actor.role !== "super_admin") return null;
+  if (!actor || !hasAdminConsoleAccess(actor.role)) return null;
   if (actorId === targetId) throw new Error("You cannot change your own account state");
 
   const target = await prisma.user.findUnique({

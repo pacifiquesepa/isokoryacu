@@ -18,6 +18,7 @@ import {
   updateUserRoleSchema,
   userIdSchema,
 } from "@/lib/validation/users";
+import { invalidateSuperAdminRecordLists } from "@/lib/super-admin-cache-tags";
 
 type UserRoleRouteContext = {
   params: Promise<{ id: string }>;
@@ -50,6 +51,7 @@ export async function PATCH(request: Request, context: UserRoleRouteContext) {
     );
     if (!result) return Response.json({ error: "User not found" }, { status: 404 });
 
+    invalidateSuperAdminRecordLists();
     return Response.json(result, {
       headers: { "Cache-Control": "no-store" },
     });

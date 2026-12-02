@@ -5,6 +5,14 @@ const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
   },
+  async rewrites() {
+    return {
+      beforeFiles: [
+        { source: "/admin", destination: "/super-admin/dashboard" },
+        { source: "/admin/:path*", destination: "/super-admin/:path*" },
+      ],
+    };
+  },
   cacheComponents: true,
   partialPrefetching: true,
   images: {
@@ -15,14 +23,6 @@ const nextConfig: NextConfig = {
         pathname: "/**",
       },
     ],
-  },
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
   },
 };
 

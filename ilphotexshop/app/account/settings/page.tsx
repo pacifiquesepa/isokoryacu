@@ -5,7 +5,9 @@ import { connection } from "next/server";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import CustomerPortalLayout from "@/components/customer/customer-portal-layout";
 import CustomerPasswordForm from "@/components/customer/customer-password-form";
+import CustomerSettingsManager from "@/components/customer/customer-settings-manager";
 import { requireCustomerPageUser } from "@/lib/authorization";
+import { getCustomerSettings } from "@/lib/data-access/customer-profile";
 import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = {
@@ -32,6 +34,7 @@ async function CustomerSettingsContent() {
     where: { id: customer.id },
     select: { twoFactorEnabled: true },
   });
+  const settings = await getCustomerSettings(customer);
 
   return (
     <div className="customer-orders-page customer-account-page">
@@ -41,6 +44,7 @@ async function CustomerSettingsContent() {
           <h1>Account settings</h1>
           <p>Password and sign-in security.</p>
         </div>
+        <CustomerSettingsManager settings={settings} />
       </div>
 
       <div className="customer-account-settings-grid">

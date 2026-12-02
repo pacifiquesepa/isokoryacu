@@ -33,26 +33,22 @@ export async function findUserForCredentials(email: string) {
   return rows[0] ?? null;
 }
 
-export async function getUserPasswordHash(id: string) {
-  const rows = await prisma.$queryRaw<{ passwordHash: string }[]>(
+export async function getUserSessionAuthState(id: string) {
+  const rows = await prisma.$queryRaw<
+    (Pick<
+      UserAuthRecord,
+      | "id"
+      | "email"
+      | "name"
+      | "role"
+      | "isActive"
+      | "archivedAt"
+      | "isSuspended"
+      | "isAnonymized"
+    > & { passwordHash: string })[]
+  >(
     Prisma.sql`
-      SELECT "passwordHash"
-      FROM "User"
-      WHERE "id" = ${id}
-        AND "isActive" = true
-        AND "archivedAt" IS NULL
-        AND "isSuspended" = false
-        AND "isAnonymized" = false
-      LIMIT 1
-    `,
-  );
-  return rows[0]?.passwordHash ?? null;
-}
-
-export async function findUserForSession(id: string) {
-  const rows = await prisma.$queryRaw<UserAuthRecord[]>(
-    Prisma.sql`
-      SELECT "id", "email", "name", "role", "isActive", "archivedAt", "isSuspended", "isAnonymized", "twoFactorEnabled", "twoFactorSecret"
+      SELECT "id", "email", "name", "passwordHash", "role", "isActive", "archivedAt", "isSuspended", "isAnonymized"
       FROM "User"
       WHERE "id" = ${id}
       LIMIT 1
@@ -66,12 +62,7 @@ export async function findUserForSession(id: string) {
     user.isSuspended ||
     user.isAnonymized
   ) return null;
-  return {
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-  };
+  return user;
 }
 
 export async function createCustomerAccount(input: {

@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { ReceiptText } from "lucide-react";
 import TaxSettingsForm from "@/components/super-admin/tax-settings-form";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getTaxSystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = { title: "Tax configuration | ILPhotoX Shop" };
 
 export default async function TaxSettingsPage() {
-  await requireSuperAdminPageUser("/super-admin/settings/tax");
+  await requireSuperAdminOnlyPageUser("/super-admin/settings/tax");
   const settings = await getTaxSystemSettings();
   return (
     <div className="super-admin-records-page">

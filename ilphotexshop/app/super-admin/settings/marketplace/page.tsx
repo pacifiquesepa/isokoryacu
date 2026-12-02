@@ -3,7 +3,7 @@ import { SlidersHorizontal } from "lucide-react";
 import MarketplaceSettingsForm, {
   type MarketplaceSettings,
 } from "@/components/super-admin/marketplace-settings-form";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getMarketplaceSystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = {
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function MarketplaceSettingsPage() {
-  await requireSuperAdminPageUser("/super-admin/settings/marketplace");
+  await requireSuperAdminOnlyPageUser("/super-admin/settings/marketplace");
   const settings = await getMarketplaceSystemSettings();
   return (
     <div className="super-admin-records-page">

@@ -50,6 +50,11 @@ const customerPasswordMutationLimiter = createLimiter(
 );
 const orderReadLimiter = createLimiter(60, "1 m", "ilphotox:orders:read");
 const orderWriteLimiter = createLimiter(10, "1 h", "ilphotox:orders:write");
+const customerCartWriteLimiter = createLimiter(
+  120,
+  "1 m",
+  "ilphotox:customer:cart:write",
+);
 const merchantConversationWriteLimiter = createLimiter(
   10,
   "1 h",
@@ -270,6 +275,12 @@ export async function checkOrderWriteLimit(
   userId: string,
 ): Promise<RateLimitResult> {
   return checkLimit(orderWriteLimiter, userId);
+}
+
+export async function checkCustomerCartWriteLimit(
+  userId: string,
+): Promise<RateLimitResult> {
+  return checkLimit(customerCartWriteLimiter, userId);
 }
 
 export async function checkMerchantConversationWriteLimit(

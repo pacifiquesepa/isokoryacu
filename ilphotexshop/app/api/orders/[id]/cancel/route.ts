@@ -8,7 +8,10 @@ import { apiErrorResponse } from "@/lib/http/api-error-response";
 import { rateLimitResponse } from "@/lib/http/rate-limit-response";
 import { checkOrderWriteLimit } from "@/lib/rate-limit";
 import { orderIdSchema } from "@/lib/validation/orders";
-import { dispatchOrderNotificationsSafely } from "@/lib/notifications/order-notification-delivery";
+import {
+  dispatchCustomerWishlistAlertEmailsSafely,
+  dispatchOrderNotificationsSafely,
+} from "@/lib/notifications/order-notification-delivery";
 
 type CancelOrderRouteContext = {
   params: Promise<{ id: string }>;
@@ -35,6 +38,7 @@ export async function POST(
       order.id,
       "cancelled",
     );
+    await dispatchCustomerWishlistAlertEmailsSafely();
 
     return Response.json({ ...order, notificationDelivery }, {
       headers: { "Cache-Control": "no-store" },

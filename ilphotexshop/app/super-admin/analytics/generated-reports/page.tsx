@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { BarChart3, FileSpreadsheet, FileText } from "lucide-react";
 import { requireSuperAdminPageUser } from "@/lib/authorization";
 import { resolveAnalyticsDateRange } from "@/lib/validation/super-admin-analytics";
@@ -15,6 +17,12 @@ const availableReports = [
     href: "/super-admin/analytics/sales-analytics",
     description:
       "Order counts and daily order activity for the selected date range.",
+  },
+  {
+    title: "Revenue Analytics",
+    href: "/super-admin/analytics/revenue-analytics",
+    description:
+      "Recorded collections and refunds, grouped by currency for the selected period.",
   },
   {
     title: "Merchant Analytics",
@@ -47,6 +55,18 @@ const availableReports = [
       "Current product counts and catalog share by supported category.",
   },
   {
+    title: "Geographic Analytics",
+    href: "/super-admin/analytics/geographic-analytics",
+    description:
+      "Recorded delivery zones and saved merchant, order, and delivery coordinates.",
+  },
+  {
+    title: "Website Traffic",
+    href: "/super-admin/analytics/website-traffic",
+    description:
+      "Recorded public storefront visits and pages for the selected date range.",
+  },
+  {
     title: "Most Viewed Products",
     href: "/super-admin/analytics/most-viewed-products",
     description:
@@ -61,10 +81,21 @@ type GeneratedReportsPageProps = {
   }>;
 };
 
-export default async function GeneratedReportsPage({
+export default function GeneratedReportsPage({
+  searchParams,
+}: GeneratedReportsPageProps) {
+  return (
+    <Suspense fallback={<div className="super-admin-loading">Loading reports…</div>}>
+      <GeneratedReportsContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function GeneratedReportsContent({
   searchParams,
 }: GeneratedReportsPageProps) {
   await requireSuperAdminPageUser("/super-admin/analytics/generated-reports");
+  await connection();
   const search = await searchParams;
   const dateRange = resolveAnalyticsDateRange(search.from, search.to);
   const params = new URLSearchParams({
@@ -120,7 +151,7 @@ export default async function GeneratedReportsPage({
       <p className="super-admin-data-note" role="note">
         Reports are generated on demand from existing marketplace records.
         Revenue, traffic, and other data not collected by this system are not
-        estimated. Exports are available only to authorized Super Admins.
+        estimated. Exports are available only to authorized administrators.
       </p>
 
       <section

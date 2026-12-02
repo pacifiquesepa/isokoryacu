@@ -1,5 +1,5 @@
 import { SMTPClient } from "emailjs";
-import { requireUserRole } from "@/lib/authorization";
+import { requireSuperAdminOnlyUser } from "@/lib/authorization";
 import { getEmailSystemSettings } from "@/lib/data-access/super-admin-settings";
 import { apiErrorResponse } from "@/lib/http/api-error-response";
 import { z } from "zod";
@@ -12,7 +12,7 @@ const testEmailSchema = z
 
 export async function POST(request: Request) {
   try {
-    await requireUserRole("super_admin");
+    await requireSuperAdminOnlyUser();
     const body = await parseJsonRequest(request, testEmailSchema);
     if (!body.success) return body.response;
     const settings = await getEmailSystemSettings();

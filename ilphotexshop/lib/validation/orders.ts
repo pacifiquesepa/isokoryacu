@@ -120,6 +120,16 @@ export const listOrdersQuerySchema = z
   })
   .strict();
 
+export const customerOrderStatusSchema = z.union([
+  orderStatusSchema,
+  z.enum(["payment_verification", "ready_for_delivery", "returns"]),
+]);
+
+export const listCustomerOrdersQuerySchema =
+  listOrdersQuerySchema.extend({
+    status: customerOrderStatusSchema.optional(),
+  });
+
 export const updateOrderStatusSchema = z
   .object({
     status: orderStatusSchema,
@@ -210,3 +220,6 @@ export const cashCollectionSchema = z
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type DeliverySettingsInput = z.infer<typeof deliverySettingsSchema>;
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
+export type ListCustomerOrdersQuery = z.infer<
+  typeof listCustomerOrdersQuerySchema
+>;

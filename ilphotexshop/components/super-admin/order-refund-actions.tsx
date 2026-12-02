@@ -2,11 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function OrderRefundActions({ refundId, status }: { refundId: string; status: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
   async function update(action: "approve" | "reject" | "refund" | "cancel") {
     setBusy(true);
     setError("");
@@ -33,7 +35,6 @@ export default function OrderRefundActions({ refundId, status }: { refundId: str
       {status === "requested" && <button className="super-admin-row-action" disabled={busy} onClick={() => update("approve")} type="button">Approve</button>}
       {status === "requested" && <button className="super-admin-row-action is-danger" disabled={busy} onClick={() => update("reject")} type="button">Reject</button>}
       {status === "approved" && <button className="super-admin-row-action" disabled={busy} onClick={() => update("refund")} type="button">Mark refunded</button>}
-      {error && <span aria-live="polite" className="super-admin-row-action-error">{error}</span>}
     </span>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function SuperAdminPaymentAccountStatusAction({
   id,
@@ -16,6 +17,7 @@ export default function SuperAdminPaymentAccountStatusAction({
   const [confirming, setConfirming] = useState(false);
   const [password, setPassword] = useState("");
   const [authenticatorCode, setAuthenticatorCode] = useState("");
+  useToastStatus(error);
 
   async function toggleStatus() {
     setBusy(true);
@@ -105,11 +107,6 @@ export default function SuperAdminPaymentAccountStatusAction({
         >
           {isActive ? "Deactivate" : "Activate"}
         </button>
-      )}
-      {error && (
-        <small className="super-admin-row-action-error" role="alert">
-          {error}
-        </small>
       )}
     </div>
   );

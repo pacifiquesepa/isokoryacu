@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToast } from "@/components/shared/toast-provider";
 import {
   ArrowRight,
   BadgeCheck,
@@ -40,7 +41,7 @@ export default function MerchantKycApplicationForm({
   application,
 }: MerchantKycApplicationFormProps) {
   const router = useRouter();
-  const [message, setMessage] = useState("");
+  const notify = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [applicantName, setApplicantName] = useState(ownerName);
   const [businessName, setBusinessName] = useState("");
@@ -57,7 +58,6 @@ export default function MerchantKycApplicationForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMessage("");
     setIsSubmitting(true);
 
     try {
@@ -67,14 +67,14 @@ export default function MerchantKycApplicationForm({
       });
       const result = (await response.json()) as { error?: string };
       if (!response.ok) {
-        setMessage(result.error ?? "Application could not be submitted.");
+        notify(result.error ?? "Application could not be submitted.", "error");
         return;
       }
-      setMessage("Application submitted for review.");
+      notify("Application submitted for review.", "success");
       router.refresh();
     } catch (error) {
       console.error("Could not submit merchant verification", error);
-      setMessage("Application could not be submitted. Please try again.");
+      notify("Application could not be submitted. Please try again.", "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -350,9 +350,6 @@ export default function MerchantKycApplicationForm({
                   {!isSubmitting && <ArrowRight aria-hidden="true" size={17} />}
                 </button>
               </div>
-              <p aria-live="polite" className="merchant-kyc-message">
-                {message}
-              </p>
             </form>
           )}
         </div>

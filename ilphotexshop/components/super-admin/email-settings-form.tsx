@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export type EmailSettings = {
   emailEnabled: boolean;
@@ -25,6 +26,7 @@ export default function EmailSettingsForm({
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -93,9 +95,7 @@ export default function EmailSettingsForm({
       <div className="super-admin-profile-form-grid">
         <label>Test recipient<input type="email" maxLength={254} value={testRecipient} onChange={(event) => setTestRecipient(event.target.value)} /></label>
       </div>
-      <div aria-live="polite" className="super-admin-profile-form-footer">
-        {error && <p className="is-error">{error}</p>}
-        {notice && <p className="is-success">{notice}</p>}
+      <div className="super-admin-profile-form-footer">
         <button type="button" disabled={testing || !testRecipient} onClick={sendTest}>{testing ? "Sending…" : "Send test email"}</button>
         <button disabled={busy} type="submit">{busy ? "Saving…" : "Save email settings"}</button>
       </div>

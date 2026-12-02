@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export type TypographySettings = {
   fontFamily: "Geist" | "Arial" | "Verdana" | "Georgia";
@@ -22,6 +23,7 @@ export default function TypographySettingsForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -108,9 +110,7 @@ export default function TypographySettingsForm({
           <p style={previewStyle}>Readable product names, descriptions and dashboard labels use this text configuration.</p>
         </div>
       </div>
-      <div aria-live="polite" className="super-admin-profile-form-footer">
-        {error && <p className="is-error">{error}</p>}
-        {notice && <p className="is-success">{notice}</p>}
+      <div className="super-admin-profile-form-footer">
         <button disabled={busy} type="submit">{busy ? "Saving…" : "Save typography settings"}</button>
       </div>
     </form>

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 import type { SuperAdminRecordKind } from "@/lib/data-access/super-admin-records";
 
 type SuperAdminRecordRowActionsProps = {
@@ -43,6 +44,7 @@ export default function SuperAdminRecordRowActions({
   const [kycEraseReason, setKycEraseReason] = useState("");
   const [kycEraseConfirmation, setKycEraseConfirmation] = useState("");
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function updateProduct(isPublished: boolean) {
     setBusy(true);
@@ -538,11 +540,6 @@ export default function SuperAdminRecordRowActions({
   return (
     <span className="super-admin-record-row-actions">
       {action}
-      {error && (
-        <span aria-live="polite" className="super-admin-row-action-error">
-          {error}
-        </span>
-      )}
     </span>
   );
 }

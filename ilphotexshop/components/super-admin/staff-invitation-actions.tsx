@@ -2,19 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToast, useToastStatus } from "@/components/shared/toast-provider";
 
 export function CreateStaffInvitation() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
   const [acceptUrl, setAcceptUrl] = useState("");
+  const toast = useToast();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
     try {
       const response = await fetch("/api/super-admin/users/invitations", {
         method: "POST",
@@ -28,10 +28,10 @@ export function CreateStaffInvitation() {
       setName("");
       setEmail("");
       setAcceptUrl(body?.acceptUrl ?? "");
-      setMessage("Invitation created. Copy the secure link below.");
+      toast("Invitation created. Copy the secure link below.", "success");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Invitation could not be created");
+      toast(caught instanceof Error ? caught.message : "Invitation could not be created", "error");
     } finally {
       setBusy(false);
     }
@@ -63,7 +63,6 @@ export function CreateStaffInvitation() {
         <button className="super-admin-primary-action" disabled={busy} type="submit">
           {busy ? "Creating…" : "Create invitation"}
         </button>
-        {message && <span className="super-admin-row-action-error">{message}</span>}
           {acceptUrl && (
             <input
               aria-label="Staff invitation link"
@@ -81,6 +80,7 @@ export function CancelStaffInvitation({ invitationId }: { invitationId: string }
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function cancel() {
     setBusy(true);
@@ -114,7 +114,6 @@ export function CancelStaffInvitation({ invitationId }: { invitationId: string }
       >
         {busy ? "Cancelling…" : "Cancel"}
       </button>
-      {error && <span>{error}</span>}
     </span>
   );
 }

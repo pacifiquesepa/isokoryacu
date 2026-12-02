@@ -14,6 +14,8 @@ import {
   adjustProductStock,
   recordOpeningStock,
 } from "@/lib/data-access/inventory";
+import { createCustomerWishlistAlerts } from "@/lib/data-access/customer-wishlist-alerts";
+import { dispatchCustomerWishlistAlertEmailsSafely } from "@/lib/notifications/order-notification-delivery";
 import { getMarketplaceSystemSettings } from "@/lib/data-access/super-admin-settings";
 import type { UploadedProductImage } from "@/lib/http/product-image-upload";
 import type {
@@ -36,9 +38,11 @@ const publicProductFields = {
   nameFr: true,
   nameRw: true,
   description: true,
+  condition: true,
   warranty: true,
   specifications: true,
   returnPolicy: true,
+  deliveryInformation: true,
   category: true,
   categoryInfo: {
     select: { name: true, commissionBasisPoints: true },
@@ -70,6 +74,7 @@ const managedProductFields = {
   isPublished: true,
   moderationStatus: true,
   scheduledAt: true,
+  scheduledTimezone: true,
   moderationReason: true,
   moderatedAt: true,
   moderatedById: true,
@@ -81,6 +86,62 @@ const managedProductFields = {
 type PublicProductRecord = Prisma.ProductGetPayload<{
   select: typeof publicProductFields;
 }>;
+
+type PublicMarketplaceProduct = Product & {
+  owner?: { phone: string | null } | null;
+};
+
+function mapPublicProducts(
+  products: PublicProductRecord[],
+): PublicMarketplaceProduct[] {
+  return products.map(({ categoryInfo, ...product }) => {
+    const pricing = getCommissionBreakdown(
+      product.price,
+      categoryInfo.commissionBasisPoints,
+      product.subcategory?.commissionBasisPoints ?? null,
+    );
+    const previousPrice =
+      product.previousPrice === null
+        ? null
+        : getCommissionBreakdown(
+            product.previousPrice,
+            categoryInfo.commissionBasisPoints,
+            product.subcategory?.commissionBasisPoints ?? null,
+          ).customerPrice;
+    const minimumPrice =
+      product.minimumPrice === null
+        ? null
+        : getCommissionBreakdown(
+            product.minimumPrice,
+            categoryInfo.commissionBasisPoints,
+            product.subcategory?.commissionBasisPoints ?? null,
+          ).customerPrice;
+    const maximumPrice =
+      product.maximumPrice === null
+        ? null
+        : getCommissionBreakdown(
+            product.maximumPrice,
+            categoryInfo.commissionBasisPoints,
+            product.subcategory?.commissionBasisPoints ?? null,
+          ).customerPrice;
+    return {
+      ...product,
+      price: pricing.customerPrice,
+      basePrice: pricing.basePrice,
+      commissionAmount: pricing.commissionAmount,
+      previousPrice,
+      minimumPrice,
+      maximumPrice,
+      categoryLabel: categoryInfo.name,
+      subcategory: product.subcategory?.name ?? null,
+      images: product.uploadedImages,
+      specifications:
+        product.specifications === null
+          ? null
+          : productSpecificationSchema.parse(product.specifications),
+    };
+  });
+}
 
 type ProductActor = {
   id: string;
@@ -188,6 +249,7 @@ function getPublicationData(
           ? ("pending" as const)
           : ("published" as const),
         scheduledAt: null,
+        scheduledTimezone: null,
       };
     }
     const scheduledAt = publication.scheduledAt
@@ -200,6 +262,7 @@ function getPublicationData(
       isPublished: false,
       moderationStatus: "pending" as const,
       scheduledAt,
+      scheduledTimezone: publication.scheduledTimezone ?? null,
     };
   }
   if (publication.mode === "draft") {
@@ -207,6 +270,7 @@ function getPublicationData(
       isPublished: false,
       moderationStatus: "draft" as const,
       scheduledAt: null,
+      scheduledTimezone: null,
     };
   }
   return {
@@ -218,6 +282,7 @@ function getPublicationData(
         : ("pending" as const)
       : ("published" as const),
     scheduledAt: null,
+    scheduledTimezone: null,
   };
 }
 
@@ -379,55 +444,25 @@ export async function getPublishedProducts({
   }
 
   return {
-    products: products.map(({ categoryInfo, ...product }) => {
-      const pricing = getCommissionBreakdown(
-        product.price,
-        categoryInfo.commissionBasisPoints,
-        product.subcategory?.commissionBasisPoints ?? null,
-      );
-      const previousPrice =
-        product.previousPrice === null
-          ? null
-          : getCommissionBreakdown(
-              product.previousPrice,
-              categoryInfo.commissionBasisPoints,
-              product.subcategory?.commissionBasisPoints ?? null,
-            ).customerPrice;
-      const minimumPrice =
-        product.minimumPrice === null
-          ? null
-          : getCommissionBreakdown(
-              product.minimumPrice,
-              categoryInfo.commissionBasisPoints,
-              product.subcategory?.commissionBasisPoints ?? null,
-            ).customerPrice;
-      const maximumPrice =
-        product.maximumPrice === null
-          ? null
-          : getCommissionBreakdown(
-              product.maximumPrice,
-              categoryInfo.commissionBasisPoints,
-              product.subcategory?.commissionBasisPoints ?? null,
-            ).customerPrice;
-      return {
-        ...product,
-        price: pricing.customerPrice,
-        basePrice: pricing.basePrice,
-        commissionAmount: pricing.commissionAmount,
-        previousPrice,
-        minimumPrice,
-        maximumPrice,
-        categoryLabel: categoryInfo.name,
-        subcategory: product.subcategory?.name ?? null,
-        images: product.uploadedImages,
-        specifications:
-          product.specifications === null
-            ? null
-            : productSpecificationSchema.parse(product.specifications),
-      };
-    }),
+    products: mapPublicProducts(products),
     total,
   };
+}
+
+export async function getPublishedProductsByIds(productIds: string[]) {
+  if (!productIds.length) return [];
+
+  const products = await prisma.product.findMany({
+    where: { id: { in: productIds }, isPublished: true },
+    select: publicProductFields,
+  });
+  const byId = new Map(
+    mapPublicProducts(products).map((product) => [product.id, product]),
+  );
+  return productIds.flatMap((id) => {
+    const product = byId.get(id);
+    return product ? [product] : [];
+  });
 }
 
 export async function getManagedProducts(
@@ -595,7 +630,8 @@ export async function updateManagedProduct(
   const marketplace = actor.role === "seller"
     ? await getMarketplaceSystemSettings()
     : null;
-  return prisma.$transaction(async (transaction) => {
+  let shouldDispatchWishlistEmails = false;
+  const product = await prisma.$transaction(async (transaction) => {
     await transaction.$queryRaw(
       Prisma.sql`SELECT "id" FROM "Product" WHERE "id" = ${id} FOR UPDATE`,
     );
@@ -608,9 +644,11 @@ export async function updateManagedProduct(
         nameFr: true,
         nameRw: true,
         description: true,
+        condition: true,
         warranty: true,
         specifications: true,
         returnPolicy: true,
+        deliveryInformation: true,
         image: true,
         ownerId: true,
         location: true,
@@ -623,6 +661,7 @@ export async function updateManagedProduct(
         isPublished: true,
         moderationStatus: true,
         scheduledAt: true,
+        scheduledTimezone: true,
         category: true,
         subcategoryId: true,
       },
@@ -709,6 +748,15 @@ export async function updateManagedProduct(
         quantity: requestedStock,
         reason: "Stock quantity changed during product update",
       });
+      shouldDispatchWishlistEmails = true;
+    }
+    if (nextPrice !== current.price) {
+      shouldDispatchWishlistEmails =
+        (await createCustomerWishlistAlerts(transaction, {
+          productId: id,
+          previousPrice: current.price,
+          currentPrice: nextPrice,
+        })) || shouldDispatchWishlistEmails;
     }
 
     if (change.type === "upload" && change.images.length) {
@@ -763,12 +811,17 @@ export async function updateManagedProduct(
                   isPublished: current.isPublished,
                   moderationStatus: current.moderationStatus,
                   scheduledAt: current.scheduledAt?.toISOString() ?? null,
+                  scheduledTimezone: current.scheduledTimezone,
                 },
                 to: {
                   isPublished: false,
                   moderationStatus: publication.mode === "draft" ? "draft" : "pending",
                   scheduledAt:
                     publication.mode === "schedule" ? publication.scheduledAt : null,
+                  scheduledTimezone:
+                    publication.mode === "schedule"
+                      ? publication.scheduledTimezone
+                      : null,
                 },
               },
             }
@@ -789,6 +842,10 @@ export async function updateManagedProduct(
     }
     return product;
   });
+  if (product && shouldDispatchWishlistEmails) {
+    await dispatchCustomerWishlistAlertEmailsSafely();
+  }
+  return product;
 }
 
 export async function deleteManagedProduct(actor: ProductActor, id: string) {
@@ -893,6 +950,7 @@ export async function publishDueScheduledProducts(now = new Date()) {
     where: {
       moderationStatus: "scheduled",
       isPublished: false,
+      archivedAt: null,
       scheduledAt: { lte: now },
       OR: [
         { ownerId: null },
@@ -911,6 +969,7 @@ export async function publishDueScheduledProducts(now = new Date()) {
       isPublished: true,
       moderationStatus: "published",
       scheduledAt: null,
+      scheduledTimezone: null,
       moderationReason: null,
     },
   });
@@ -961,6 +1020,7 @@ export async function setProductPublishedState(
       data: {
         isPublished,
         scheduledAt: null,
+        scheduledTimezone: null,
         ...(!isPublished ? { isFeatured: false } : {}),
         ...(isPublished
           ? { moderationStatus: "published" as const }
@@ -1011,6 +1071,7 @@ export async function moderateProductAsSuperAdmin(
         isPublished: true,
         moderationStatus: true,
         scheduledAt: true,
+        scheduledTimezone: true,
         moderationReason: true,
       },
     });
@@ -1042,6 +1103,7 @@ export async function moderateProductAsSuperAdmin(
             isPublished: !shouldSchedule,
             moderationStatus: shouldSchedule ? "scheduled" : "published",
             scheduledAt: shouldSchedule ? product.scheduledAt : null,
+            scheduledTimezone: shouldSchedule ? product.scheduledTimezone : null,
             moderationReason: null,
             moderatedAt: new Date(),
             moderatedById: actorId,
@@ -1051,6 +1113,7 @@ export async function moderateProductAsSuperAdmin(
             isFeatured: false,
             moderationStatus: "rejected",
             scheduledAt: null,
+            scheduledTimezone: null,
             moderationReason: reason!,
             moderatedAt: new Date(),
             moderatedById: actorId,
@@ -1144,14 +1207,26 @@ export async function setMerchantProductArchivedState(
     };
     const product = await transaction.product.findFirst({
       where,
-      select: { id: true, name: true },
+      select: {
+        id: true,
+        name: true,
+        isPublished: true,
+        isFeatured: true,
+        moderationStatus: true,
+        scheduledAt: true,
+        scheduledTimezone: true,
+      },
     });
     if (!product) return false;
     const result = await transaction.product.updateMany({
       where,
       data: {
         archivedAt: archived ? new Date() : null,
-        ...(archived ? { isPublished: false, isFeatured: false } : {}),
+        isPublished: false,
+        isFeatured: false,
+        moderationStatus: "hidden",
+        scheduledAt: null,
+        scheduledTimezone: null,
       },
     });
     if (result.count !== 1) return false;
@@ -1163,12 +1238,34 @@ export async function setMerchantProductArchivedState(
       entityLabel: product.name,
       action: archived ? "archived" : "restored",
       details: {
-        changedFields: ["archivedAt", ...(archived ? ["publication"] : [])],
-        changes: createAuditChanges(
-          { archived: !archived },
-          { archived },
-          ["archived"],
-        ),
+        changedFields: [
+          "archivedAt",
+          "isPublished",
+          "isFeatured",
+          "moderationStatus",
+          "scheduledAt",
+          "scheduledTimezone",
+        ],
+        changes: {
+          ...createAuditChanges({ archived: !archived }, { archived }, ["archived"]),
+          ...createAuditChanges(
+            product,
+            {
+              isPublished: false,
+              isFeatured: false,
+              moderationStatus: "hidden",
+              scheduledAt: null,
+              scheduledTimezone: null,
+            },
+            [
+              "isPublished",
+              "isFeatured",
+              "moderationStatus",
+              "scheduledAt",
+              "scheduledTimezone",
+            ],
+          ),
+        },
       },
     });
     return true;

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Image as ImageIcon } from "lucide-react";
 import BrandingSettingsForm from "@/components/super-admin/branding-settings-form";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getBrandingSystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = {
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function BrandingSettingsPage() {
-  await requireSuperAdminPageUser("/super-admin/settings/branding");
+  await requireSuperAdminOnlyPageUser("/super-admin/settings/branding");
   const settings = await getBrandingSystemSettings();
   return (
     <div className="super-admin-records-page">

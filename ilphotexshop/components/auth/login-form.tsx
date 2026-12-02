@@ -5,13 +5,17 @@ import { getSession } from "next-auth/react";
 import { useState, type FormEvent } from "react";
 import Image from "next/image";
 import { Eye, EyeOff } from "lucide-react";
+import { useToastStatus } from "@/components/shared/toast-provider";
+import { getPostLoginDestination } from "@/lib/auth-login-redirect";
 
 export default function LoginForm({
   passwordChanged,
 }: {
   passwordChanged: boolean;
 }) {
-  const [message, setMessage] = useState(
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState(
     passwordChanged ? "Password updated. Sign in with your new password." : "",
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -19,6 +23,7 @@ export default function LoginForm({
   const [authenticatorEnabled, setAuthenticatorEnabled] = useState(false);
   const [emailEnabled, setEmailEnabled] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  useToastStatus(error, notice);
 
   async function startChallenge(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -27,6 +32,8 @@ export default function LoginForm({
     const email = String(formData.get("email") ?? "");
     const password = String(formData.get("password") ?? "");
     setMessage("");
+    setError("");
+    setNotice("");
     setIsSubmitting(true);
     try {
       const response = await fetch("/api/auth/2fa-methods", {
@@ -56,8 +63,9 @@ export default function LoginForm({
           body: JSON.stringify({ email, password }),
         });
         if (!otpResponse.ok) {
-          setMessage("Email verification code could not be sent. Use Send code to try again.");
+          setError("Email verification code could not be sent. Use Send code to try again.");
         } else {
+          setNotice("A 6-digit verification code was sent to your email.");
           setMessage("Enter the verification code from your authenticator app and/or email.");
         }
       } else if (result.authenticator) {
@@ -66,7 +74,7 @@ export default function LoginForm({
         setMessage("");
       }
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Email or password is incorrect.");
+      setError(caught instanceof Error ? caught.message : "Email or password is incorrect.");
     } finally {
       setIsSubmitting(false);
     }
@@ -77,6 +85,8 @@ export default function LoginForm({
     const form = event.currentTarget.form;
     if (!form) return;
     setMessage("");
+    setError("");
+    setNotice("");
     setIsSubmitting(true);
     try {
       const formData = new FormData(form);
@@ -92,9 +102,9 @@ export default function LoginForm({
       if (!response.ok || !result.sent) {
         throw new Error(result.error ?? "Email verification code could not be sent.");
       }
-      setMessage("A 6-digit verification code was sent to your email.");
+      setNotice("A 6-digit verification code was sent to your email.");
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Email verification code could not be sent.");
+      setError(caught instanceof Error ? caught.message : "Email verification code could not be sent.");
     } finally {
       setIsSubmitting(false);
     }
@@ -102,6 +112,8 @@ export default function LoginForm({
 
   async function completeSignIn(form: HTMLFormElement) {
     setMessage("");
+    setError("");
+    setNotice("");
     setIsSubmitting(true);
 
     const formData = new FormData(form);
@@ -151,18 +163,18 @@ export default function LoginForm({
         },
       );
       if (!loginResponse.ok) {
-        setMessage("Email or password is incorrect, or sign-in is unavailable.");
+        setError("Email or password is incorrect, or sign-in is unavailable.");
         return;
       }
 
       const session = await getSession();
-      const destination =
-        callbackUrl === "/" && session?.user?.role === "super_admin"
-          ? "/super-admin/dashboard"
-          : callbackUrl;
+      const destination = getPostLoginDestination(
+        session?.user?.role,
+        callbackUrl,
+      );
       window.location.assign(destination);
     } catch {
-      setMessage("Sign-in is temporarily unavailable. Please try again.");
+      setError("Sign-in is temporarily unavailable. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -309,7 +321,7 @@ export default function LoginForm({
                 ? "Verify and sign in"
                 : "Continue"}
           </button>
-          <p aria-live="polite" className="min-h-5 text-sm text-[var(--text-secondary)]">
+          <p className="min-h-5 text-sm text-[var(--text-secondary)]">
             {message}
           </p>
         </form>

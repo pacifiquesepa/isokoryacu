@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export type PaymentSettings = {
   taxEnabled: boolean;
@@ -20,6 +21,7 @@ export default function PaymentSettingsForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -62,9 +64,7 @@ export default function PaymentSettingsForm({
         <label><input checked={values.refundsEnabled} onChange={(event) => setValues((current) => ({ ...current, refundsEnabled: event.target.checked }))} type="checkbox" /> Allow refund requests</label>
         <label>Refund deadline (days)<input type="number" min={0} max={365} value={values.refundDeadlineDays} onChange={(event) => setValues((current) => ({ ...current, refundDeadlineDays: Number(event.target.value) }))} /></label>
       </div>
-      <div aria-live="polite" className="super-admin-profile-form-footer">
-        {error && <p className="is-error">{error}</p>}
-        {notice && <p className="is-success">{notice}</p>}
+      <div className="super-admin-profile-form-footer">
         <button disabled={busy} type="submit">{busy ? "Saving…" : "Save payment settings"}</button>
       </div>
     </form>

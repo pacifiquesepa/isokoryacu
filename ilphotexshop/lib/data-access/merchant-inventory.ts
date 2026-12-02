@@ -23,12 +23,14 @@ export type MerchantInventoryProduct = {
 
 export type MerchantStockMovement = {
   id: string;
+  orderId: string | null;
   productName: string;
   type: ProductStockMovementType;
   quantityChange: number;
   quantityBefore: number;
   quantityAfter: number;
   reason: string;
+  actor: { name: string; email: string } | null;
   createdAt: Date;
 };
 
@@ -60,7 +62,7 @@ export async function getMerchantInventory(
       ...product,
       category: categoryInfo.name,
       lowStockThreshold: threshold,
-      isLowStock: product.stockQuantity <= threshold,
+      isLowStock: product.stockQuantity > 0 && product.stockQuantity <= threshold,
     };
   });
 }
@@ -92,12 +94,14 @@ export async function getMerchantStockMovements(
       where,
       select: {
         id: true,
+        orderId: true,
         productName: true,
         type: true,
         quantityChange: true,
         quantityBefore: true,
         quantityAfter: true,
         reason: true,
+        actor: { select: { name: true, email: true } },
         createdAt: true,
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],

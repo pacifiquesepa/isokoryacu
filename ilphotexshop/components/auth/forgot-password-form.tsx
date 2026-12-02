@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import Image from "next/image";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function ForgotPasswordForm() {
   const router = useRouter();
@@ -16,12 +17,15 @@ export default function ForgotPasswordForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function sendOtp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
+    setError("");
+    setNotice("");
     try {
       const response = await fetch("/api/auth/password-reset/request", {
         method: "POST",
@@ -30,9 +34,9 @@ export default function ForgotPasswordForm() {
       });
       await response.json().catch(() => null);
       setStep("otp");
-      setMessage("If an account exists for this email, a 6-digit code was sent.");
+      setNotice("If an account exists for this email, a 6-digit code was sent.");
     } catch {
-      setMessage("The reset code could not be requested.");
+      setError("The reset code could not be requested.");
     } finally {
       setBusy(false);
     }
@@ -41,7 +45,8 @@ export default function ForgotPasswordForm() {
   async function verifyOtp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
+    setError("");
+    setNotice("");
     try {
       const response = await fetch("/api/auth/password-reset/verify", {
         method: "POST",
@@ -53,9 +58,9 @@ export default function ForgotPasswordForm() {
         throw new Error(result.error ?? "The verification code is invalid or expired.");
       }
       setStep("reset");
-      setMessage("Verification complete. Enter a new password.");
+      setNotice("Verification complete. Enter a new password.");
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Verification failed.");
+      setError(caught instanceof Error ? caught.message : "Verification failed.");
     } finally {
       setBusy(false);
     }
@@ -64,11 +69,12 @@ export default function ForgotPasswordForm() {
   async function resetPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (password !== confirmPassword) {
-      setMessage("Passwords do not match.");
+      setError("Passwords do not match.");
       return;
     }
     setBusy(true);
-    setMessage("");
+    setError("");
+    setNotice("");
     try {
       const response = await fetch("/api/auth/password-reset/reset", {
         method: "POST",
@@ -81,7 +87,7 @@ export default function ForgotPasswordForm() {
       }
       router.push("/login?passwordChanged=1");
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Password could not be reset.");
+      setError(caught instanceof Error ? caught.message : "Password could not be reset.");
     } finally {
       setBusy(false);
     }
@@ -195,7 +201,6 @@ export default function ForgotPasswordForm() {
             </button>
           </form>
         )}
-        <p aria-live="polite" className="mt-4 min-h-5 text-sm text-[var(--text-secondary)]">{message}</p>
         </div>
       </section>
     </main>

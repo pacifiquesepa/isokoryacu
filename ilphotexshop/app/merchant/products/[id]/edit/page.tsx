@@ -10,6 +10,10 @@ import {
   getActiveMerchantProductSubcategories,
   getActiveProductCategories,
 } from "@/lib/data-access/products";
+import {
+  getCurrencySystemSettings,
+  getGeneralSystemSettings,
+} from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = {
   title: "Edit product | Merchant portal",
@@ -37,10 +41,12 @@ async function EditMerchantProductContent({
     requireMerchantPageUser(),
     params,
   ]);
-  const [product, subcategories, categories] = await Promise.all([
+  const [product, subcategories, categories, currencySettings, generalSettings] = await Promise.all([
     getMerchantProduct(seller, id),
     getActiveMerchantProductSubcategories(),
     getActiveProductCategories(),
+    getCurrencySystemSettings(),
+    getGeneralSystemSettings(),
   ]);
   if (!product) notFound();
 
@@ -62,7 +68,13 @@ async function EditMerchantProductContent({
             <p>Update the listing and keep your inventory accurate.</p>
           </div>
         </div>
-        <MerchantProductForm categories={categories} product={product} subcategories={subcategories} />
+        <MerchantProductForm
+          categories={categories}
+          defaultTimezone={generalSettings.timezone}
+          platformCurrency={currencySettings.currency}
+          product={product}
+          subcategories={subcategories}
+        />
       </section>
       <Link className="merchant-back-link" href="/merchant/products">
         <ChevronLeft size={16} /> Back to products

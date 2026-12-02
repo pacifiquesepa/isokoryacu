@@ -1,10 +1,10 @@
 import "server-only";
 
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 
 export async function getSuperAdminDatabaseMonitoring() {
-  await requireSuperAdminPageUser("/super-admin/monitoring/database-monitoring");
+  await requireSuperAdminOnlyPageUser("/super-admin/monitoring/database-monitoring");
   const checkedAt = new Date();
   const startedAt = performance.now();
 

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function MerchantInventoryAdjustForm({
   productId,
@@ -13,6 +14,8 @@ export default function MerchantInventoryAdjustForm({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -20,6 +23,7 @@ export default function MerchantInventoryAdjustForm({
     const data = new FormData(form);
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       const response = await fetch("/api/seller/inventory", {
         method: "POST",
@@ -34,6 +38,7 @@ export default function MerchantInventoryAdjustForm({
         | { error?: string }
         | null;
       if (!response.ok) throw new Error(result?.error || "Stock could not be adjusted.");
+      setNotice("Stock adjusted.");
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Stock could not be adjusted.");
@@ -70,7 +75,6 @@ export default function MerchantInventoryAdjustForm({
       <button className="merchant-secondary-action" disabled={busy} type="submit">
         {busy ? "Saving…" : "Adjust"}
       </button>
-      {error && <span className="merchant-form-error" role="alert">{error}</span>}
     </form>
   );
 }

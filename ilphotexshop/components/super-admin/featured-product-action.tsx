@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export default function SuperAdminFeaturedProductAction({
   productId,
@@ -13,6 +14,7 @@ export default function SuperAdminFeaturedProductAction({
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useToastStatus(error);
 
   async function updateFeaturedState() {
     setPending(true);
@@ -53,7 +55,6 @@ export default function SuperAdminFeaturedProductAction({
       >
         {pending ? "Saving…" : isFeatured ? "Remove feature" : "Feature product"}
       </button>
-      {error && <span role="alert">{error}</span>}
     </div>
   );
 }

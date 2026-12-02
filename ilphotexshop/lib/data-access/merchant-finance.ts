@@ -128,13 +128,14 @@ async function getBalance(transaction: Prisma.TransactionClient, merchantId: str
 
 export async function getMerchantFinanceData(actor: MerchantActor) {
   assertMerchant(actor);
-  const [balance, profile, pendingChange, payouts] = await Promise.all([
+  const [balance, profile, pendingChange, changeHistory, payouts] = await Promise.all([
     getBalance(prisma, actor.id),
     prisma.merchantFinancialProfile.findUnique({
       where: { merchantId: actor.id },
       select: {
         accountName: true,
         bankName: true,
+        bankBranch: true,
         bankAccountNumber: true,
         mobileMoneyProvider: true,
         mobileMoneyNumber: true,
@@ -146,6 +147,19 @@ export async function getMerchantFinanceData(actor: MerchantActor) {
       where: { merchantId: actor.id, status: MerchantFinancialChangeStatus.pending },
       select: { id: true, requestedAt: true },
       orderBy: { requestedAt: "desc" },
+    }),
+    prisma.merchantFinancialChangeRequest.findMany({
+      where: { merchantId: actor.id },
+      select: {
+        id: true,
+        status: true,
+        reviewNote: true,
+        requestedAt: true,
+        reviewedAt: true,
+        reviewedBy: { select: { name: true, email: true } },
+      },
+      orderBy: [{ requestedAt: "desc" }, { id: "desc" }],
+      take: 50,
     }),
     prisma.merchantPayout.findMany({
       where: { merchantId: actor.id },
@@ -195,12 +209,14 @@ export async function getMerchantFinanceData(actor: MerchantActor) {
     profile: profile
       ? {
           accountName: profile.accountName,
+          bankBranch: profile.bankBranch,
           currency: profile.currency,
           isVerified: profile.isVerified,
           destinations,
         }
       : null,
     pendingChange,
+    changeHistory,
     payouts: payouts.map(({ destinationNumber, ...payout }) => ({
       ...payout,
       destinationNumber: maskDestination(destinationNumber),
@@ -821,6 +837,7 @@ export async function getSuperAdminFinancialChangeRequests() {
       id: true,
       accountName: true,
       bankName: true,
+      bankBranch: true,
       bankAccountNumber: true,
       mobileMoneyProvider: true,
       mobileMoneyNumber: true,
@@ -864,6 +881,7 @@ export async function reviewMerchantFinancialChangeRequest(
       select: {
         accountName: true,
         bankName: true,
+        bankBranch: true,
         bankAccountNumber: true,
         mobileMoneyProvider: true,
         mobileMoneyNumber: true,

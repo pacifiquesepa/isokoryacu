@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { CreditCard, Download, Eye } from "lucide-react";
 import SuperAdminAnalyticsReportExports from "@/components/super-admin/analytics-report-exports";
 import type { SuperAdminAnalyticsReport } from "@/lib/data-access/super-admin-analytics";
@@ -34,6 +35,7 @@ export default async function SuperAdminPaymentReportsPage({
     page?: string | string[];
   }>;
 }) {
+  await connection();
   const params = await searchParams;
   const resolvedRange = resolveAnalyticsDateRange(params.from, params.to);
   const pageValue = Array.isArray(params.page) ? params.page[0] : params.page;

@@ -9,9 +9,11 @@ export type Product = {
   nameFr?: string | null;
   nameRw?: string | null;
   description?: string | null;
+  condition?: "new" | "used";
   warranty?: string | null;
   specifications?: { name: string; value: string }[] | null;
   returnPolicy?: string | null;
+  deliveryInformation?: string | null;
   category: CategoryKey;
   categoryLabel?: string;
   price: number;

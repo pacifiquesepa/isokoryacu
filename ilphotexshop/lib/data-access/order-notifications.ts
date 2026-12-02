@@ -44,10 +44,36 @@ export async function enqueueOrderNotifications(
       notifyByWhatsapp: true,
       notificationLanguage: true,
       customer: { select: { email: true } },
+      items: { select: { sellerId: true } },
     },
   });
   if (!order) throw new Error("Cannot notify about an order that does not exist");
 
+  const merchantIds = [
+    ...new Set(
+      order.items
+        .map(({ sellerId }) => sellerId)
+        .filter((sellerId): sellerId is string => Boolean(sellerId)),
+    ),
+  ];
+  const [merchants, merchantPreferences] = await Promise.all([
+    transaction.user.findMany({
+      where: { id: { in: merchantIds }, role: "seller" },
+      select: { id: true, email: true },
+    }),
+    transaction.merchantPreference.findMany({
+      where: { merchantId: { in: merchantIds } },
+      select: {
+        merchantId: true,
+        notificationEmail: true,
+        notificationInApp: true,
+        language: true,
+      },
+    }),
+  ]);
+  const preferencesByMerchant = new Map(
+    merchantPreferences.map((preference) => [preference.merchantId, preference]),
+  );
   const language = order.notificationLanguage as Language;
   const copy = getOrderNotificationCopy(
     event,
@@ -68,24 +94,76 @@ export async function enqueueOrderNotifications(
     },
   ];
 
-  if (order.notifyByEmail) {
+  const emailRecipients = [
+    ...(order.notifyByEmail
+      ? [{ id: order.customerId, email: order.customer.email, recipientType: "customer" as const, language }]
+      : []),
+    ...merchants.flatMap((merchant) => {
+      const preference = preferencesByMerchant.get(merchant.id);
+      if (preference?.notificationEmail === false) return [];
+      return [{
+        id: merchant.id,
+        email: merchant.email,
+        recipientType: "merchant" as const,
+        language: (preference?.language ?? "en") as Language,
+      }];
+    }),
+  ];
+  if (emailRecipients.length) {
     const emailConfigured = await isEmailConfigured(transaction);
-    notifications.push({
-      orderId,
-      customerId: order.customerId,
-      channel: OrderNotificationChannel.email,
-      status: order.customer.email && emailConfigured
-        ? OrderNotificationStatus.pending
-        : OrderNotificationStatus.unavailable,
-      eventType: event,
-      title: copy.title,
-      body: copy.body,
-      recipient: order.customer.email,
-      error: !order.customer.email
-        ? "Customer email address is not available"
-        : emailConfigured
-          ? null
-          : "Email provider is not configured",
+    for (const recipient of emailRecipients) {
+      const recipientCopy = getOrderNotificationCopy(
+        event,
+        recipient.language,
+        order.id.slice(-8).toUpperCase(),
+        recipient.recipientType,
+      );
+      notifications.push({
+        orderId,
+        customerId: order.customerId,
+        ...(recipient.recipientType === "merchant"
+          ? {
+              merchantId: recipient.id,
+              recipientType: "merchant",
+              recipientKey: recipient.id,
+            }
+          : { recipientType: "customer", recipientKey: "customer" }),
+        channel: OrderNotificationChannel.email,
+        status: recipient.email && emailConfigured
+          ? OrderNotificationStatus.pending
+          : OrderNotificationStatus.unavailable,
+        eventType: event,
+        title: recipientCopy.title,
+        body: recipientCopy.body,
+        recipient: recipient.email,
+        error: !recipient.email
+          ? "Recipient email address is not available"
+          : emailConfigured
+            ? null
+            : "Email provider is not configured",
+      });
+    }
+  }
+
+  if (merchantIds.length) {
+    await transaction.merchantNotification.createMany({
+      data: merchants.flatMap((merchant) => {
+        const preference = preferencesByMerchant.get(merchant.id);
+        if (preference?.notificationInApp === false) return [];
+        const merchantCopy = getOrderNotificationCopy(
+          event,
+          (preference?.language ?? "en") as Language,
+          order.id.slice(-8).toUpperCase(),
+          "merchant",
+        );
+        return [{
+          merchantId: merchant.id,
+          title: merchantCopy.title,
+          message: merchantCopy.body,
+          type: event === "placed" ? "order_new" : "order_update",
+          linkUrl: `/merchant/orders/${encodeURIComponent(order.id)}`,
+        }];
+      }),
     });
   }
 

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DatabaseBackup } from "lucide-react";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import DatabaseBackupAction from "@/components/super-admin/database-backup-action";
 
 export const metadata: Metadata = {
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function DatabaseBackupsPage() {
-  await requireSuperAdminPageUser(
+  await requireSuperAdminOnlyPageUser(
     "/super-admin/monitoring/database-backups",
   );
   const providerUrl = process.env.DATABASE_BACKUP_WEBHOOK_URL;

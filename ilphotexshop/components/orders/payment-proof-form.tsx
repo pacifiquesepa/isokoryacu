@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type PaymentAccount = {
   id: string;
@@ -23,6 +24,7 @@ export default function CustomerPaymentProofForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
   const bankAccounts = accounts.filter((account) => account.type === "bank");
   const mobileAccounts = accounts.filter(
     (account) => account.type === "mobile_money",
@@ -118,10 +120,6 @@ export default function CustomerPaymentProofForm({
             </label>
           </div>
           <div className="customer-payment-proof-footer">
-            <div aria-live="polite">
-              {error && <p className="is-error">{error}</p>}
-              {notice && <p className="is-success">{notice}</p>}
-            </div>
             <button disabled={busy} type="submit">
               {busy ? "Submitting…" : "Submit payment receipt"}
             </button>

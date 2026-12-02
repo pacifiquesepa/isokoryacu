@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type OrderStatus =
   | "pending"
@@ -32,6 +33,7 @@ export default function OrderWorkflowActions({
   const [notes, setNotes] = useState("");
   const [cashReference, setCashReference] = useState("");
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function updateStatus(nextStatus: Exclude<OrderStatus, "shipped">) {
     setBusy(true);
@@ -302,11 +304,6 @@ export default function OrderWorkflowActions({
       {(status === "fulfilled" || status === "cancelled") && (
         <span className="super-admin-role-confirm-note">
           This order is at a terminal status.
-        </span>
-      )}
-      {error && (
-        <span aria-live="polite" className="super-admin-row-action-error">
-          {error}
         </span>
       )}
     </div>

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   MerchantFulfillmentEventType,
   MerchantFulfillmentStatus,
@@ -12,8 +12,11 @@ import { prisma } from "@/lib/prisma";
 import { defaultDeliverySettings } from "@/lib/data-access/delivery-settings";
 import { enqueueOrderNotifications } from "@/lib/data-access/order-notifications";
 import { getCommissionBreakdown } from "@/lib/commerce/pricing";
+import { getMerchantSubOrdersByOrderIds } from "@/lib/data-access/merchant-suborders";
+import { getCustomerOrderWhere } from "@/lib/customer-order-filters";
 import { getPaymentSystemSettings } from "@/lib/data-access/super-admin-settings";
 import { getTaxSystemSettings } from "@/lib/data-access/super-admin-settings";
+import { getCampaignConversionValue } from "@/lib/marketing/campaign-conversion-value";
 import {
   InsufficientProductStockError,
   recordOrderSale,
@@ -22,6 +25,7 @@ import {
 import type {
   CreateOrderInput,
   ListOrdersQuery,
+  ListCustomerOrdersQuery,
 } from "@/lib/validation/orders";
 
 const orderItemFields = {
@@ -73,10 +77,30 @@ const customerOrderFields = {
     },
     orderBy: { createdAt: "desc" as const },
   },
+  merchantFulfillments: {
+    select: {
+      sellerId: true,
+      status: true,
+    },
+    orderBy: { createdAt: "asc" as const },
+  },
 } as const;
 
 const customerOrderDetailFields = {
   ...customerOrderFields,
+  refunds: {
+    select: {
+      id: true,
+      amount: true,
+      currency: true,
+      reason: true,
+      status: true,
+      createdAt: true,
+      reviewedAt: true,
+      refundedAt: true,
+    },
+    orderBy: { createdAt: "desc" as const },
+  },
   items: {
     select: { ...orderItemFields, sellerId: true },
     orderBy: { createdAt: "asc" as const },
@@ -115,6 +139,17 @@ const customerOrderDetailFields = {
       createdAt: true,
     },
     orderBy: { createdAt: "asc" as const },
+  },
+} as const;
+
+const customerOrderListFields = {
+  ...customerOrderFields,
+  refunds: {
+    select: {
+      status: true,
+    },
+    orderBy: { createdAt: "desc" as const },
+    take: 1,
   },
 } as const;
 
@@ -230,13 +265,21 @@ async function findExistingOrder(
     throw new IdempotencyKeyReuseError();
   }
 
-  return { order, replayed: true };
+  const merchantSubOrders = (
+    await getMerchantSubOrdersByOrderIds([order.id])
+  ).get(order.id) ?? [];
+  return {
+    order: { ...order, merchantSubOrders },
+    replayed: true,
+    campaignConversionRecorded: false,
+  };
 }
 
 export async function createCustomerOrder(
   customerId: string,
   idempotencyKey: string,
   input: CreateOrderInput,
+  attributedCampaignId?: string,
 ) {
   const requestHash = hashOrderInput(input);
   const paymentSettings = await getPaymentSystemSettings();
@@ -262,7 +305,11 @@ export async function createCustomerOrder(
           if (storedHash !== requestHash) {
             throw new IdempotencyKeyReuseError();
           }
-          return { order: previousOrder, replayed: true };
+          return {
+            order: previousOrder,
+            replayed: true,
+            campaignConversionRecorded: false,
+          };
         }
 
         const products = await transaction.product.findMany({
@@ -509,6 +556,89 @@ export async function createCustomerOrder(
           },
           select: customerOrderFields,
         });
+        for (const sellerId of fulfillmentSellerIds) {
+          const subOrderId = `sub_${randomUUID().replace(/-/g, "")}`;
+          const sellerSubtotal = input.items.reduce((total, item) => {
+            const product = productsById.get(item.productId);
+            const pricing = pricingByProduct.get(item.productId);
+            if (!product || !pricing) {
+              throw new OrderInventoryUnavailableError();
+            }
+            return product.ownerId === sellerId
+              ? total + pricing.customerPrice * item.quantity
+              : total;
+          }, 0);
+
+          await transaction.$executeRaw(
+            Prisma.sql`
+              INSERT INTO "MerchantSubOrder"
+                ("id", "orderId", "sellerId", "subtotal", "createdAt")
+              VALUES
+                (${subOrderId}, ${createdOrder.id}, ${sellerId}, ${sellerSubtotal}, CURRENT_TIMESTAMP)
+            `,
+          );
+          const linkedItems = await transaction.$executeRaw(
+            Prisma.sql`
+              UPDATE "OrderItem"
+              SET "subOrderId" = ${subOrderId}
+              WHERE "orderId" = ${createdOrder.id}
+                AND "sellerId" = ${sellerId}
+            `,
+          );
+          const linkedFulfillments = await transaction.$executeRaw(
+            Prisma.sql`
+              UPDATE "MerchantOrderFulfillment"
+              SET "subOrderId" = ${subOrderId}
+              WHERE "orderId" = ${createdOrder.id}
+                AND "sellerId" = ${sellerId}
+            `,
+          );
+          if (linkedItems < 1 || linkedFulfillments !== 1) {
+            throw new Error("Merchant sub-order items could not be linked.");
+          }
+        }
+        let campaignConversionRecorded = false;
+        if (attributedCampaignId && fulfillmentSellerIds.length) {
+          const now = new Date();
+          const campaign = await transaction.marketingCampaign.findFirst({
+            where: {
+              id: attributedCampaignId,
+              merchantId: { in: fulfillmentSellerIds },
+              status: "active",
+              startsAt: { lte: now },
+              endsAt: { gte: now },
+            },
+            select: { id: true, merchantId: true },
+          });
+          if (campaign?.merchantId) {
+            const attributedItems = input.items.map((item) => {
+              const product = productsById.get(item.productId);
+              const pricing = pricingByProduct.get(item.productId);
+              if (!product || !pricing) {
+                throw new OrderInventoryUnavailableError();
+              }
+              return {
+                sellerId: product.ownerId,
+                amount: pricing.customerPrice * item.quantity,
+              };
+            });
+            const conversionValue = getCampaignConversionValue(
+              attributedItems,
+              campaign.merchantId,
+            );
+            await transaction.marketingCampaignEvent.create({
+              data: {
+                campaignId: campaign.id,
+                type: "conversion",
+                userId: customerId,
+                orderId: createdOrder.id,
+                amount: conversionValue,
+                currency: createdOrder.currency,
+              },
+            });
+            campaignConversionRecorded = true;
+          }
+        }
         if (couponId && discountAmount > 0) {
           await transaction.couponRedemption.create({
             data: {
@@ -531,37 +661,23 @@ export async function createCustomerOrder(
             data: { orderId: createdOrder.id },
           });
         }
-        if (fulfillmentSellerIds.length) {
-          const preferences = await transaction.merchantPreference.findMany({
-            where: { merchantId: { in: fulfillmentSellerIds } },
-            select: { merchantId: true, notificationInApp: true },
-          });
-          const disabledNotifications = new Set(
-            preferences
-              .filter((preference) => !preference.notificationInApp)
-              .map((preference) => preference.merchantId),
-          );
-          await transaction.merchantNotification.createMany({
-            data: fulfillmentSellerIds
-              .filter(
-                (sellerId) => !disabledNotifications.has(sellerId),
-              )
-              .map((sellerId) => ({
-                merchantId: sellerId,
-                title: "New order received",
-                message: `Order #${createdOrder.id.slice(-8).toUpperCase()} includes items from your shop.`,
-                type: "order_new",
-                linkUrl: `/merchant/orders/${encodeURIComponent(createdOrder.id)}`,
-              })),
-          });
-        }
         await enqueueOrderNotifications(transaction, createdOrder.id, "placed");
-        return { order: createdOrder, replayed: false };
+        return {
+          order: createdOrder,
+          replayed: false,
+          campaignConversionRecorded,
+        };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
 
-    return order;
+    const merchantSubOrders = (
+      await getMerchantSubOrdersByOrderIds([order.order.id])
+    ).get(order.order.id) ?? [];
+    return {
+      ...order,
+      order: { ...order.order, merchantSubOrders },
+    };
   } catch (error) {
     if (isPrismaError(error, "P2002")) {
       const duplicate = await findExistingOrder(
@@ -586,23 +702,69 @@ export async function createCustomerOrder(
 
 export async function getCustomerOrders(
   customerId: string,
-  query: ListOrdersQuery,
+  query: ListCustomerOrdersQuery | ListOrdersQuery,
 ) {
-  const where = {
-    customerId,
-    ...(query.status ? { status: query.status } : {}),
-  };
+  const where = getCustomerOrderWhere(customerId, query.status);
   const [orders, total] = await prisma.$transaction([
     prisma.order.findMany({
       where,
-      select: customerOrderFields,
+      select: customerOrderListFields,
       orderBy: { createdAt: "desc" },
       take: query.limit,
       skip: query.offset,
     }),
     prisma.order.count({ where }),
   ]);
-  return { orders, total };
+  const merchantSubOrders = await getMerchantSubOrdersByOrderIds(
+    orders.map((order) => order.id),
+  );
+  return {
+    orders: orders.map((order) => ({
+      ...order,
+      merchantSubOrders: merchantSubOrders.get(order.id) ?? [],
+    })),
+    total,
+  };
+}
+
+export async function getCustomerRefundRequests(
+  customerId: string,
+  limit: number,
+  offset: number,
+) {
+  const safeLimit = Math.max(1, Math.min(100, Math.trunc(limit)));
+  const safeOffset = Math.max(0, Math.min(10_000, Math.trunc(offset)));
+  const where = {
+    requestedById: customerId,
+    order: { customerId },
+  };
+  const [requests, total] = await prisma.$transaction([
+    prisma.orderRefund.findMany({
+      where,
+      select: {
+        id: true,
+        orderId: true,
+        amount: true,
+        currency: true,
+        reason: true,
+        status: true,
+        createdAt: true,
+        reviewedAt: true,
+        refundedAt: true,
+        order: {
+          select: {
+            status: true,
+            createdAt: true,
+          },
+        },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: safeLimit,
+      skip: safeOffset,
+    }),
+    prisma.orderRefund.count({ where }),
+  ]);
+  return { requests, total };
 }
 
 export async function getCustomerDashboardSummary(customerId: string) {
@@ -610,19 +772,24 @@ export async function getCustomerDashboardSummary(customerId: string) {
   monthRangeStart.setUTCDate(1);
   monthRangeStart.setUTCHours(0, 0, 0, 0);
   monthRangeStart.setUTCMonth(monthRangeStart.getUTCMonth() - 5);
-  const [statusCounts, receiptsInReview, recentOrders, monthlyOrders] =
-    await prisma.$transaction([
+  const [
+    statusCounts,
+    recentOrders,
+    monthlyOrders,
+    wishlistItems,
+    paymentProofCounts,
+    ordersAwaitingReceipt,
+    ordersAwaitingCash,
+    collectedCashOrders,
+    totalSpent,
+    monthlySpending,
+    monthlyShoppingActivity,
+  ] = await prisma.$transaction([
     prisma.order.groupBy({
       by: ["status"],
       where: { customerId },
       orderBy: { status: "asc" },
       _count: { _all: true },
-    }),
-    prisma.orderPaymentProof.count({
-      where: {
-        customerId,
-        status: OrderPaymentProofStatus.pending,
-      },
     }),
     prisma.order.findMany({
       where: { customerId },
@@ -661,6 +828,123 @@ export async function getCustomerDashboardSummary(customerId: string) {
         ORDER BY DATE_TRUNC('month', "createdAt") ASC
       `,
     ),
+    prisma.productFavorite.count({
+      where: { userId: customerId, product: { isPublished: true } },
+    }),
+    prisma.orderPaymentProof.groupBy({
+      by: ["status"],
+      where: { customerId },
+      orderBy: { status: "asc" },
+      _count: { _all: true },
+    }),
+    prisma.order.count({
+      where: {
+        customerId,
+        paymentMode: "receipt",
+        status: { not: OrderStatus.cancelled },
+        paymentProofs: { none: {} },
+      },
+    }),
+    prisma.order.count({
+      where: {
+        customerId,
+        paymentMode: "cash_on_delivery",
+        status: { not: OrderStatus.cancelled },
+        cashCollectedAt: null,
+      },
+    }),
+    prisma.order.count({
+      where: {
+        customerId,
+        paymentMode: "cash_on_delivery",
+        cashCollectedAt: { not: null },
+      },
+    }),
+    prisma.$queryRaw<{ currency: string; amount: string }[]>(
+      Prisma.sql`
+        WITH payment_movements AS (
+          SELECT "currency", "amount"::bigint AS amount
+          FROM "OrderPaymentProof"
+          WHERE "customerId" = ${customerId}
+            AND "status" = 'approved'
+          UNION ALL
+          SELECT "currency",
+                 ("subtotal" + "deliveryFee" + "taxAmount")::bigint AS amount
+          FROM "Order"
+          WHERE "customerId" = ${customerId}
+            AND "paymentMode" = 'cash_on_delivery'
+            AND "cashCollectedAt" IS NOT NULL
+          UNION ALL
+          SELECT refund."currency", -(refund."amount"::bigint) AS amount
+          FROM "OrderRefund" AS refund
+          INNER JOIN "Order" AS customer_order
+            ON customer_order."id" = refund."orderId"
+          WHERE customer_order."customerId" = ${customerId}
+            AND refund."status" = 'refunded'
+        )
+        SELECT "currency", GREATEST(SUM(amount), 0)::text AS amount
+        FROM payment_movements
+        GROUP BY "currency"
+        ORDER BY "currency" ASC
+      `,
+    ),
+    prisma.$queryRaw<{ month: string; currency: string; amount: string }[]>(
+      Prisma.sql`
+        WITH verified_payments AS (
+          SELECT DATE_TRUNC('month', "reviewedAt") AS month,
+                 "currency",
+                 "amount"::bigint AS amount
+          FROM "OrderPaymentProof"
+          WHERE "customerId" = ${customerId}
+            AND "status" = 'approved'
+            AND "reviewedAt" >= ${monthRangeStart}
+          UNION ALL
+          SELECT DATE_TRUNC('month', "cashCollectedAt") AS month,
+                 "currency",
+                 ("subtotal" + "deliveryFee" + "taxAmount")::bigint AS amount
+          FROM "Order"
+          WHERE "customerId" = ${customerId}
+            AND "paymentMode" = 'cash_on_delivery'
+            AND "cashCollectedAt" >= ${monthRangeStart}
+        )
+        SELECT TO_CHAR(month, 'YYYY-MM') AS month,
+               "currency",
+               SUM(amount)::text AS amount
+        FROM verified_payments
+        GROUP BY month, "currency"
+        ORDER BY month ASC, "currency" ASC
+      `,
+    ),
+    prisma.$queryRaw<
+      { month: string; views: number; cartAdds: number }[]
+    >(
+      Prisma.sql`
+        WITH activity AS (
+          SELECT DATE_TRUNC('month', "viewedAt") AS month,
+                 COUNT(*)::int AS views,
+                 0::int AS "cartAdds"
+          FROM "ProductView"
+          WHERE "viewerId" = ${customerId}
+            AND "viewedAt" >= ${monthRangeStart}
+          GROUP BY DATE_TRUNC('month', "viewedAt")
+          UNION ALL
+          SELECT DATE_TRUNC('month', "createdAt") AS month,
+                 0::int AS views,
+                 COUNT(*)::int AS "cartAdds"
+          FROM "ProductEngagementEvent"
+          WHERE "userId" = ${customerId}
+            AND "eventType" = 'cart_add'
+            AND "createdAt" >= ${monthRangeStart}
+          GROUP BY DATE_TRUNC('month', "createdAt")
+        )
+        SELECT TO_CHAR(month, 'YYYY-MM') AS month,
+               SUM(views)::int AS views,
+               SUM("cartAdds")::int AS "cartAdds"
+        FROM activity
+        GROUP BY month
+        ORDER BY month ASC
+      `,
+    ),
   ]);
   const countForEntry = (entry: (typeof statusCounts)[number]) =>
     typeof entry._count === "object" && entry._count !== null
@@ -670,14 +954,25 @@ export async function getCustomerDashboardSummary(customerId: string) {
     const entry = statusCounts.find((item) => item.status === status);
     return entry ? countForEntry(entry) : 0;
   };
+  const countForProofStatus = (status: OrderPaymentProofStatus) => {
+    const entry = paymentProofCounts.find((item) => item.status === status);
+    return entry &&
+      typeof entry._count === "object" &&
+      entry._count !== null
+      ? entry._count._all ?? 0
+      : 0;
+  };
+  const pendingReceipts = countForProofStatus(OrderPaymentProofStatus.pending);
+  const approvedReceipts = countForProofStatus(OrderPaymentProofStatus.approved);
+  const rejectedReceipts = countForProofStatus(OrderPaymentProofStatus.rejected);
 
   return {
     totalOrders: statusCounts.reduce(
       (sum, entry) => sum + countForEntry(entry),
       0,
     ),
+    pendingOrders: countForStatus(OrderStatus.pending),
     inProgressOrders: [
-      OrderStatus.pending,
       OrderStatus.confirmed,
       OrderStatus.processing,
       OrderStatus.shipped,
@@ -685,21 +980,62 @@ export async function getCustomerDashboardSummary(customerId: string) {
     completedOrders:
       countForStatus(OrderStatus.delivered) +
       countForStatus(OrderStatus.fulfilled),
-    receiptsInReview,
+    wishlistItems,
+    totalSpent,
+    paymentOverview: {
+      verified: approvedReceipts + collectedCashOrders,
+      pending: pendingReceipts,
+      awaitingPayment: ordersAwaitingReceipt + ordersAwaitingCash,
+      rejected: rejectedReceipts,
+    },
     statusBreakdown: statusCounts.map((entry) => ({
       status: entry.status,
       count: countForEntry(entry),
     })),
     monthlyOrders,
+    monthlySpending,
+    monthlyShoppingActivity,
     recentOrders,
   };
 }
 
 export async function getCustomerOrder(customerId: string, id: string) {
-  return prisma.order.findFirst({
+  const order = await prisma.order.findFirst({
     where: { id, customerId },
     select: customerOrderDetailFields,
   });
+  if (!order) return null;
+  const productIds = [
+    ...new Set(
+      order.items.flatMap((item) => (item.productId ? [item.productId] : [])),
+    ),
+  ];
+  const reviews = productIds.length
+    ? await prisma.productReview.findMany({
+        where: { reviewerId: customerId, productId: { in: productIds } },
+        select: { productId: true, rating: true, comment: true },
+      })
+    : [];
+  const reviewsByProductId = new Map(
+    reviews.map((review) => [review.productId, review]),
+  );
+  const items = order.items.map((item) => ({
+    ...item,
+    review: item.productId
+      ? reviewsByProductId.get(item.productId) ?? null
+      : null,
+  }));
+  const merchantSubOrders = (
+    await getMerchantSubOrdersByOrderIds([order.id])
+  ).get(order.id) ?? [];
+  return {
+    ...order,
+    items,
+    merchantSubOrders: merchantSubOrders.map((subOrder) => ({
+      ...subOrder,
+      items: items.filter((item) => item.sellerId === subOrder.sellerId),
+    })),
+  };
 }
 
 export async function cancelCustomerOrder(customerId: string, id: string) {

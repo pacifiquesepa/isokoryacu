@@ -11,17 +11,17 @@ import {
   Package,
   PackageCheck,
   ShoppingBag,
+  Store,
   Tag,
   Wallet,
 } from "lucide-react";
 import {
-  getAuthenticatedUser,
   getMerchantWorkspacePermissions,
   requireMerchantPageUser,
 } from "@/lib/authorization";
 import { getMerchantDashboardData } from "@/lib/data-access/merchant-dashboard";
-import { getMerchantFinanceSummary } from "@/lib/data-access/merchant-finance";
 import AnnouncementFeed from "@/components/announcements/announcement-feed";
+import MerchantLoadingState from "@/components/merchant/loading-state";
 import type { MerchantPermission } from "@/lib/merchant-permissions";
 
 export const metadata: Metadata = {
@@ -119,7 +119,6 @@ function MerchantOrderChart({
     </div>
   );
 }
-
 function MerchantCatalogChart({
   published,
   unpublished,
@@ -175,7 +174,7 @@ function MerchantCatalogChart({
 
 export default function MerchantDashboardPage() {
   return (
-    <Suspense fallback={<div className="merchant-loading">Loading your shop…</div>}>
+    <Suspense fallback={<MerchantLoadingState />}>
       <MerchantDashboardContent />
     </Suspense>
   );
@@ -183,10 +182,7 @@ export default function MerchantDashboardPage() {
 
 async function MerchantDashboardContent() {
   const seller = await requireMerchantPageUser();
-  const authenticatedUser = await getAuthenticatedUser();
-  const permissions = authenticatedUser
-    ? await getMerchantWorkspacePermissions(authenticatedUser.id)
-    : null;
+  const permissions = await getMerchantWorkspacePermissions(seller.id);
   const can = (permission: MerchantPermission) =>
     !permissions || permissions.isOwner || permissions.permissions.includes(permission);
   if (!can("dashboard.view")) {
@@ -214,12 +210,65 @@ async function MerchantDashboardContent() {
     if (destination) redirect(destination[1]);
     throw new Error("This merchant workspace has no accessible sections.");
   }
-  const [dashboard, finance] = await Promise.all([
-    getMerchantDashboardData(seller),
-    getMerchantFinanceSummary(seller),
-  ]);
+
+  const role = permissions?.role ?? "owner";
+  const roleTitle: Record<string, string> = {
+    owner: "Merchant Owner",
+    manager: "Shop Manager",
+    operations: "Operations / Inventory",
+    finance: "Finance",
+    support: "Customer Support",
+  };
+
+  return (
+    <div className="merchant-page">
+      <div className="merchant-page-heading">
+        <div>
+          <div className="merchant-breadcrumb">Workspace / Overview</div>
+          <h1>{permissions?.customRoleName ?? roleTitle[role]} · Welcome, {seller.name}</h1>
+          <p>
+            {permissions?.customRoleName
+              ? "Your shop access is limited to the permissions granted by this custom role."
+              : role === "owner" || role === "manager"
+              ? "Manage your shop across products, orders, inventory and staff."
+              : role === "operations"
+                ? "Manage catalog, stock and order fulfillment activities."
+                : role === "finance"
+                  ? "Monitor eligible earnings, payouts and financial activity."
+                  : "Support customers through scoped conversations and orders."}
+          </p>
+        </div>
+        {can("products.manage") && <Link className="merchant-primary-action" href="/merchant/products/new">
+          <PackageCheck size={17} />
+          Add product
+        </Link>}
+      </div>
+      <Suspense fallback={<MerchantLoadingState />}>
+        <MerchantDashboardData seller={seller} permissions={permissions} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function MerchantDashboardData({
+  seller,
+  permissions,
+}: {
+  seller: Awaited<ReturnType<typeof requireMerchantPageUser>>;
+  permissions: Awaited<ReturnType<typeof getMerchantWorkspacePermissions>>;
+}) {
+  const can = (permission: MerchantPermission) =>
+    !permissions || permissions.isOwner || permissions.permissions.includes(permission);
+  const dashboard = await getMerchantDashboardData(seller);
   const { stats, orderActivity, recentProducts, recentOrders, bestSellers } =
     dashboard;
+  const canViewProducts = can("products.view") || can("products.manage");
+  const canViewOrders = can("orders.view") || can("orders.manage");
+  const canShowQuickPanel =
+    can("shop.manage") ||
+    can("analytics.view") ||
+    canViewOrders ||
+    canViewProducts;
 
   const cards = [
     {
@@ -269,7 +318,7 @@ async function MerchantDashboardContent() {
     },
     {
       label: "Available balance",
-      value: finance.available,
+      value: dashboard.availableBalance,
       detail: "Eligible for payout · RWF",
       icon: Wallet,
       tone: "green",
@@ -277,41 +326,115 @@ async function MerchantDashboardContent() {
       permission: "finance.view",
     },
   ] as const;
-  const role = permissions?.role ?? "owner";
   const roleCards = cards.filter((card) => can(card.permission));
-  const roleTitle: Record<string, string> = {
-    owner: "Merchant Owner",
-    manager: "Shop Manager",
-    operations: "Operations / Inventory",
-    finance: "Finance",
-    support: "Customer Support",
-  };
 
   return (
-    <div className="merchant-page">
-      <div className="merchant-page-heading">
-        <div>
-          <div className="merchant-breadcrumb">Workspace / Overview</div>
-          <h1>{permissions?.customRoleName ?? roleTitle[role]} · Welcome, {seller.name}</h1>
-          <p>
-            {permissions?.customRoleName
-              ? "Your shop access is limited to the permissions granted by this custom role."
-              : role === "owner" || role === "manager"
-              ? "Manage your shop across products, orders, inventory and staff."
-              : role === "operations"
-                ? "Manage catalog, stock and order fulfillment activities."
-                : role === "finance"
-                  ? "Monitor eligible earnings, payouts and financial activity."
-                  : "Support customers through scoped conversations and orders."}
-          </p>
-        </div>
-        {can("products.manage") && <Link className="merchant-primary-action" href="/merchant/products/new">
-          <PackageCheck size={17} />
-          Add product
-        </Link>}
-      </div>
+    <>
+      <Suspense fallback={null}>
+        <AnnouncementFeed userId={seller.id} />
+      </Suspense>
 
-      <AnnouncementFeed userId={seller.id} />
+      {canShowQuickPanel && (
+        <section
+          aria-labelledby="merchant-quick-panel-heading"
+          className="merchant-panel merchant-shop-quick-panel"
+        >
+          <div className="merchant-panel-heading">
+            <h2 id="merchant-quick-panel-heading">Shop quick panel</h2>
+            {dashboard.shop.slug && can("shop.manage") && (
+              <Link
+                className="merchant-panel-link"
+                href={`/shops/${encodeURIComponent(dashboard.shop.slug)}`}
+                rel="noreferrer"
+                target="_blank"
+              >
+                Preview shop <ArrowUpRight aria-hidden="true" size={15} />
+              </Link>
+            )}
+          </div>
+          <div className="merchant-shop-quick-grid">
+            {can("shop.manage") && (
+              <div className="merchant-quick-panel-card merchant-quick-shop-status">
+                <div className="merchant-quick-panel-title">
+                  <span className="merchant-quick-panel-icon">
+                    <Store aria-hidden="true" size={18} />
+                  </span>
+                  <span>Shop status</span>
+                </div>
+                <strong
+                  className={`merchant-quick-status-badge is-${dashboard.shop.verificationStatus}`}
+                >
+                  {dashboard.shop.verificationStatus === "approved"
+                    ? "Verified"
+                    : dashboard.shop.verificationStatus === "pending"
+                      ? "Under review"
+                      : "Verification needed"}
+                </strong>
+                <span className="merchant-quick-panel-detail">
+                  {dashboard.shop.name ?? "Shop profile not set up"}
+                </span>
+                <Link className="merchant-quick-action" href="/merchant/shop">
+                  {dashboard.shop.name ? "Manage shop" : "Set up shop"}
+                  <ArrowUpRight aria-hidden="true" size={14} />
+                </Link>
+              </div>
+            )}
+
+            {can("analytics.view") && (
+              <Link
+                className="merchant-quick-panel-card merchant-quick-panel-metric"
+                href="/merchant/analytics"
+              >
+                <span className="merchant-quick-panel-title">
+                  <Eye aria-hidden="true" size={17} />
+                  Product views · 30 days
+                </span>
+                <strong>{numberFormat.format(dashboard.productViews)}</strong>
+                <span className="merchant-quick-panel-detail">View analytics</span>
+              </Link>
+            )}
+
+            {canViewOrders && (
+              <Link
+                className="merchant-quick-panel-card merchant-quick-panel-metric"
+                href="/merchant/orders"
+              >
+                <span className="merchant-quick-panel-title">
+                  <ShoppingBag aria-hidden="true" size={17} />
+                  Orders
+                </span>
+                <strong>{numberFormat.format(stats.totalOrders)}</strong>
+                <span className="merchant-quick-panel-detail">
+                  {numberFormat.format(stats.pendingOrders)} pending
+                </span>
+              </Link>
+            )}
+
+            <div className="merchant-quick-panel-card merchant-quick-actions">
+              <span className="merchant-quick-panel-title">Quick actions</span>
+              {can("products.manage") ? (
+                <Link className="merchant-quick-action" href="/merchant/products/new">
+                  Add product <ArrowUpRight aria-hidden="true" size={14} />
+                </Link>
+              ) : canViewProducts ? (
+                <Link className="merchant-quick-action" href="/merchant/products">
+                  View products <ArrowUpRight aria-hidden="true" size={14} />
+                </Link>
+              ) : null}
+              {canViewOrders && (
+                <Link className="merchant-quick-action" href="/merchant/orders">
+                  Manage orders <ArrowUpRight aria-hidden="true" size={14} />
+                </Link>
+              )}
+              {can("analytics.view") && (
+                <Link className="merchant-quick-action" href="/merchant/analytics">
+                  View analytics <ArrowUpRight aria-hidden="true" size={14} />
+                </Link>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       <section aria-label="Shop summary" className="merchant-metrics">
         {roleCards.map((card) => {
@@ -536,6 +659,6 @@ async function MerchantDashboardContent() {
         )}
       </section>}
 
-    </div>
+    </>
   );
 }

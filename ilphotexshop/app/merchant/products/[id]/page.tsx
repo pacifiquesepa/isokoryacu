@@ -11,6 +11,7 @@ import {
   requireMerchantWorkspacePermission,
 } from "@/lib/authorization";
 import { getMerchantProduct } from "@/lib/data-access/merchant-dashboard";
+import { getCurrencySystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = {
   title: "Product details | Merchant portal",
@@ -48,8 +49,17 @@ async function MerchantProductDetailContent({
   ]);
   const permissions = await getMerchantWorkspacePermissions(actor.id);
   const canManage = Boolean(permissions?.isOwner || permissions?.permissions.includes("products.manage"));
-  const product = await getMerchantProduct(seller, id);
+  const [product, currencySettings] = await Promise.all([
+    getMerchantProduct(seller, id),
+    getCurrencySystemSettings(),
+  ]);
   if (!product) notFound();
+  const priceFormat = new Intl.NumberFormat("en-RW", {
+    style: "currency",
+    currency: currencySettings.currency,
+    minimumFractionDigits: currencySettings.decimalPlaces,
+    maximumFractionDigits: currencySettings.decimalPlaces,
+  });
 
   const fields = [
     { label: "Product ID", value: product.id },
@@ -61,6 +71,7 @@ async function MerchantProductDetailContent({
     { label: "Category", value: product.categoryInfo.name },
     { label: "Subcategory", value: product.subcategory?.name ?? "Not provided" },
     { label: "Description", value: product.description ?? "Not provided" },
+    { label: "Condition", value: product.condition === "used" ? "Used" : "New" },
     { label: "Warranty", value: product.warranty ?? "Not provided" },
     {
       label: "Specifications",
@@ -69,17 +80,18 @@ async function MerchantProductDetailContent({
         : "Not provided",
     },
     { label: "Return policy", value: product.returnPolicy ?? "Not provided" },
+    { label: "Delivery information", value: product.deliveryInformation ?? "Not provided" },
     {
       label: "Price",
       value:
         product.minimumPrice !== null && product.maximumPrice !== null
-          ? `Quote only · ${numberFormat.format(product.minimumPrice)}–${numberFormat.format(product.maximumPrice)} RWF`
-          : `${numberFormat.format(product.price)} RWF`,
+          ? `Quote only · ${priceFormat.format(product.minimumPrice)}–${priceFormat.format(product.maximumPrice)}`
+          : priceFormat.format(product.price),
     },
     {
       label: "Previous price",
       value: product.previousPrice
-        ? `${numberFormat.format(product.previousPrice)} RWF`
+        ? priceFormat.format(product.previousPrice)
         : "Not discounted",
     },
     { label: "Shop location", value: product.location },
@@ -103,8 +115,16 @@ async function MerchantProductDetailContent({
     {
       label: "Scheduled publication",
       value: product.scheduledAt
-        ? dateFormat.format(product.scheduledAt)
+        ? `${new Intl.DateTimeFormat("en-RW", {
+            dateStyle: "medium",
+            timeStyle: "short",
+            timeZone: product.scheduledTimezone ?? "UTC",
+          }).format(product.scheduledAt)} (${product.scheduledTimezone ?? "UTC"})`
         : "Not scheduled",
+    },
+    {
+      label: "Moderation feedback",
+      value: product.moderationReason ?? "No moderation feedback",
     },
     { label: "Added", value: dateFormat.format(product.createdAt) },
   ];

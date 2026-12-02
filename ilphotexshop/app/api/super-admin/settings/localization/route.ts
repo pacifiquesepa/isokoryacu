@@ -1,4 +1,4 @@
-import { authorizationErrorResponse, requireUserRole } from "@/lib/authorization";
+import { authorizationErrorResponse, requireSuperAdminOnlyUser } from "@/lib/authorization";
 import { updateLocalizationSystemSettings } from "@/lib/data-access/super-admin-settings";
 import { apiErrorResponse } from "@/lib/http/api-error-response";
 import { parseJsonRequest } from "@/lib/http/parse-json-request";
@@ -8,7 +8,7 @@ import { localizationSystemSettingsSchema } from "@/lib/validation/system-settin
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireUserRole("super_admin");
+    const admin = await requireSuperAdminOnlyUser();
     const limit = await checkSuperAdminProfileMutationLimit(admin.id);
     if (!limit.allowed) {
       return rateLimitResponse(limit, "localization settings update");

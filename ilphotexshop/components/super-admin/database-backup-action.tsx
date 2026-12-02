@@ -2,17 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToast } from "@/components/shared/toast-provider";
 
 export default function DatabaseBackupAction() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const toast = useToast();
 
   async function trigger() {
     setBusy(true);
-    setError("");
-    setNotice("");
     try {
       const response = await fetch("/api/super-admin/monitoring/backups", {
         method: "POST",
@@ -23,14 +21,14 @@ export default function DatabaseBackupAction() {
       if (!response.ok) {
         throw new Error(payload?.error || "Backup could not be started.");
       }
-      setNotice(
-        payload?.run?.status === "failed"
-          ? "Provider reported backup failure."
-          : "Backup provider completed the request.",
-      );
+      if (payload?.run?.status === "failed") {
+        toast("Provider reported backup failure.", "error");
+      } else {
+        toast("Backup provider completed the request.", "success");
+      }
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Backup could not be started.");
+      toast(caught instanceof Error ? caught.message : "Backup could not be started.", "error");
     } finally {
       setBusy(false);
     }
@@ -46,8 +44,6 @@ export default function DatabaseBackupAction() {
       >
         {busy ? "Starting…" : "Start database backup"}
       </button>
-      {error && <p className="is-error" role="alert">{error}</p>}
-      {notice && <p className="is-success" role="status">{notice}</p>}
     </div>
   );
 }

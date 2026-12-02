@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { MessageSquareText } from "lucide-react";
 import SmsSettingsForm from "@/components/super-admin/sms-settings-form";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getSmsSystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = { title: "SMS configuration | ILPhotoX Shop" };
 
 export default async function SmsSettingsPage() {
-  await requireSuperAdminPageUser("/super-admin/settings/sms");
+  await requireSuperAdminOnlyPageUser("/super-admin/settings/sms");
   const settings = await getSmsSystemSettings();
   return (
     <div className="super-admin-records-page">

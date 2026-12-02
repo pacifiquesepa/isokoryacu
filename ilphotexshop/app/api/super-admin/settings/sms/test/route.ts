@@ -1,4 +1,4 @@
-import { requireUserRole } from "@/lib/authorization";
+import { requireSuperAdminOnlyUser } from "@/lib/authorization";
 import { getSmsSystemSettings } from "@/lib/data-access/super-admin-settings";
 import { apiErrorResponse } from "@/lib/http/api-error-response";
 import { authorizationErrorResponse } from "@/lib/authorization";
@@ -13,7 +13,7 @@ const testSmsSchema = z
 
 export async function POST(request: Request) {
   try {
-    await requireUserRole("super_admin");
+    await requireSuperAdminOnlyUser();
     const body = await parseJsonRequest(request, testSmsSchema);
     if (!body.success) return body.response;
     const settings = await getSmsSystemSettings();

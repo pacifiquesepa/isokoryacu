@@ -3,10 +3,10 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import MerchantAppShell from "@/components/merchant/app-shell";
 import {
-  getAuthenticatedUser,
   getMerchantWorkspacePermissions,
   requireMerchantPageUser,
 } from "@/lib/authorization";
+import MerchantLoadingState from "@/components/merchant/loading-state";
 import "./merchant.css";
 
 export const metadata: Metadata = {
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 export default function MerchantLayout({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<div className="merchant-loading">Loading your shop…</div>}>
+    <Suspense fallback={<MerchantLoadingState />}>
       <AuthenticatedMerchantLayout>{children}</AuthenticatedMerchantLayout>
     </Suspense>
   );
@@ -29,17 +29,14 @@ async function AuthenticatedMerchantLayout({
 }) {
   await connection();
   const seller = await requireMerchantPageUser();
-  const authenticatedUser = await getAuthenticatedUser();
-  const permissions = authenticatedUser
-    ? await getMerchantWorkspacePermissions(authenticatedUser.id)
-    : null;
+  const permissions = await getMerchantWorkspacePermissions(seller.id);
   return (
     <MerchantAppShell
       permissions={permissions}
       userEmail={seller.email}
       userName={seller.name}
     >
-      {children}
+      <Suspense fallback={<MerchantLoadingState />}>{children}</Suspense>
     </MerchantAppShell>
   );
 }

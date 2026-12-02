@@ -1,0 +1,2 @@
+ALTER TABLE "OrderNotification"
+ADD COLUMN IF NOT EXISTS "readAt" TIMESTAMP(3);

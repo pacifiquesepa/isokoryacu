@@ -31,10 +31,11 @@ async function MerchantAnalyticsContent() {
   await requireMerchantWorkspacePermission("analytics.view");
   const merchant = await requireMerchantPageUser();
   const data = await getMerchantAnalyticsData(merchant);
+  const viewedProducts = data.trendingProducts.filter((product) => product.views > 0);
 
   return (
     <div className="merchant-page">
-      <div className="merchant-page-heading">
+      <div className="merchant-page-heading" id="sales-analytics">
         <div>
           <div className="merchant-breadcrumb">Workspace / Product Analytics</div>
           <h1>Product Analytics</h1>
@@ -60,7 +61,7 @@ async function MerchantAnalyticsContent() {
             {numberFormat.format(data.wishlistRemovals)} removed in 30 days
           </small>
         </article>
-        <article className="merchant-metric-card is-green">
+        <article id="conversion-rate" className="merchant-metric-card is-green">
           <span className="merchant-metric-top">
             Cart-to-purchase
             <span className="merchant-metric-icon is-green"><ShoppingCart size={18} /></span>
@@ -122,6 +123,49 @@ async function MerchantAnalyticsContent() {
           <strong>{numberFormat.format(data.cancelledOrders)}</strong>
           <small>Excluded from revenue</small>
         </article>
+      </section>
+
+      <section className="merchant-panel merchant-dashboard-section" id="product-views">
+        <div className="merchant-panel-heading">
+          <div>
+            <h2>Product views</h2>
+            <p>Top products by recorded storefront views in the last 30 days.</p>
+          </div>
+        </div>
+        {viewedProducts.length ? (
+          <div className="merchant-table-wrap">
+            <table className="merchant-table">
+              <thead>
+                <tr>
+                  <th scope="col">Product</th>
+                  <th scope="col">Views</th>
+                  <th scope="col">Previous 30 days</th>
+                  <th scope="col">Change</th>
+                </tr>
+              </thead>
+              <tbody>
+                {viewedProducts.map((product) => (
+                  <tr key={product.id}>
+                    <td><strong>{product.name}</strong></td>
+                    <td>{numberFormat.format(product.views)}</td>
+                    <td>{numberFormat.format(product.previousViews)}</td>
+                    <td>
+                      {product.viewChange === null
+                        ? "New activity"
+                        : `${product.viewChange >= 0 ? "+" : ""}${product.viewChange.toFixed(1)}%`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="merchant-empty-state">
+            <Package aria-hidden="true" size={28} />
+            <strong>No product views recorded yet</strong>
+            <span>Storefront views for your products will appear here.</span>
+          </div>
+        )}
       </section>
 
       <section className="merchant-panel merchant-dashboard-section" id="trends">
@@ -421,7 +465,7 @@ async function MerchantAnalyticsContent() {
       </section>
 
       <div className="merchant-info-banner" role="note">
-        Cart and wishlist history starts when analytics event recording is deployed.
+        Cart and wishlist analytics include events recorded since tracking was enabled.
         Cart conversion counts unique product/cart-session pairs linked to paid,
         delivered/fulfilled orders.
       </div>

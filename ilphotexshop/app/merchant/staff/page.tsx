@@ -32,7 +32,7 @@ async function MerchantStaffContent({
   const data = await getMerchantStaffData(status);
 
   return (
-    <div className="merchant-page">
+    <div className="merchant-page merchant-staff-page">
       <div className="merchant-page-heading">
         <div>
           <div className="merchant-breadcrumb">Workspace / Staff Management</div>

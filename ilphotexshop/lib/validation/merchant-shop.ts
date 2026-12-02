@@ -30,6 +30,15 @@ export const merchantBusinessHoursSchema = z
         message: "Business hours must include each day once",
       });
     }
+    hours.forEach((entry, index) => {
+      if (!entry.closed && entry.open >= entry.close) {
+        context.addIssue({
+          code: "custom",
+          message: "Closing time must be later than opening time",
+          path: [index, "close"],
+        });
+      }
+    });
   });
 
 const merchantShopProfileFieldsSchema = z

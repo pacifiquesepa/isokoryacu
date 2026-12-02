@@ -106,7 +106,7 @@ export default async function BusinessInformationPage({
       <p className="super-admin-data-note" role="note">
         Rejected applications are omitted because applicant business data is
         erased after rejection. Tax and address details are visible only to
-        authorized Super Admins.
+        authorized administrators.
       </p>
 
       <section className="super-admin-panel super-admin-records-panel">

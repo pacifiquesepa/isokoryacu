@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type ConversationType = "customer" | "merchant" | "staff";
 
@@ -17,6 +18,7 @@ export default function ConversationManager({
   const [emails, setEmails] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  useToastStatus(message);
 
   async function createConversation() {
     setBusy(true);
@@ -83,7 +85,6 @@ export default function ConversationManager({
         >
           {busy ? "Creating…" : "Create conversation"}
         </button>
-        {message && <p className="super-admin-row-action-error" role="alert">{message}</p>}
       </div>
     </section>
   );

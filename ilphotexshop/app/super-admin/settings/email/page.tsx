@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { Mail } from "lucide-react";
 import EmailSettingsForm from "@/components/super-admin/email-settings-form";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { getEmailSystemSettings } from "@/lib/data-access/super-admin-settings";
 
 export const metadata: Metadata = { title: "Email configuration | ILPhotoX Shop" };
 
 export default async function EmailSettingsPage() {
-  const admin = await requireSuperAdminPageUser("/super-admin/settings/email");
+  const admin = await requireSuperAdminOnlyPageUser("/super-admin/settings/email");
   const settings = await getEmailSystemSettings();
   return (
     <div className="super-admin-records-page">

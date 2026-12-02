@@ -76,30 +76,30 @@ function isFinanceView(view: string): view is FinanceView {
   return Object.prototype.hasOwnProperty.call(viewDetails, view);
 }
 
-export default async function MerchantFinanceSubpage({
+export default function MerchantFinanceSubpage({
   params,
   searchParams,
 }: {
   params: Promise<{ view: string }>;
   searchParams: Promise<{ page?: string; from?: string; to?: string }>;
 }) {
-  const { view } = await params;
-  if (!isFinanceView(view)) notFound();
-  await requireMerchantWorkspacePermission("finance.view");
   return (
     <Suspense fallback={<div className="merchant-loading">Loading finance details…</div>}>
-      <MerchantFinanceSubpageContent view={view} searchParams={searchParams} />
+      <MerchantFinanceSubpageContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
 async function MerchantFinanceSubpageContent({
-  view,
+  params,
   searchParams,
 }: {
-  view: FinanceView;
+  params: Promise<{ view: string }>;
   searchParams: Promise<{ page?: string; from?: string; to?: string }>;
 }) {
+  const { view: viewParam } = await params;
+  if (!isFinanceView(viewParam)) notFound();
+  const view = viewParam;
   await connection();
   const [{ page: pageParam, from, to }, actor] = await Promise.all([
     searchParams,
@@ -315,6 +315,45 @@ async function MerchantFinanceSubpageContent({
   return (
     <FinancePageLayout active={view} title={details.title} description={details.description}>
       <MerchantPayoutAccountDetails profile={finance.profile} />
+      <section className="merchant-panel merchant-dashboard-section">
+        <div className="merchant-panel-heading">
+          <div>
+            <h2>Payout account change history</h2>
+            <p>Requests, decisions, reviewers, and review times.</p>
+          </div>
+        </div>
+        {finance.changeHistory.length ? (
+          <div className="merchant-table-wrap">
+            <table className="merchant-table">
+              <thead>
+                <tr>
+                  <th scope="col">Requested</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Reviewed</th>
+                  <th scope="col">Reviewer</th>
+                  <th scope="col">Review note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {finance.changeHistory.map((change) => (
+                  <tr key={change.id}>
+                    <td>{new Date(change.requestedAt).toLocaleString("en-RW", { timeZone: "UTC" })}</td>
+                    <td>{change.status}</td>
+                    <td>{change.reviewedAt ? new Date(change.reviewedAt).toLocaleString("en-RW", { timeZone: "UTC" }) : "—"}</td>
+                    <td>{change.reviewedBy ? `${change.reviewedBy.name} · ${change.reviewedBy.email}` : "—"}</td>
+                    <td>{change.reviewNote ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="merchant-empty-state">
+            <strong>No payout account changes</strong>
+            <span>Approved and rejected account changes will appear here.</span>
+          </div>
+        )}
+      </section>
       {isShopOwner ? (
         <MerchantFinanceActions
           availableBalance={finance.balance.available}

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type UserStateActionProps = {
   userId: string;
@@ -17,6 +18,7 @@ export default function SuperAdminUserStateAction({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastStatus(error);
 
   async function updateState() {
     setBusy(true);
@@ -54,7 +56,6 @@ export default function SuperAdminUserStateAction({
       >
         {busy ? "Saving…" : label}
       </button>
-      {error && <span>{error}</span>}
     </span>
   );
 }

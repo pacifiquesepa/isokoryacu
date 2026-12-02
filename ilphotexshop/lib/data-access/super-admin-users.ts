@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma, type UserRole } from "@prisma/client";
 import {
   AuthorizationDeniedError,
+  hasAdminConsoleAccess,
   requireSuperAdminPageUser,
 } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
@@ -60,7 +61,7 @@ export async function updateUserRoleAsSuperAdmin(
       where: { id: actorId },
       select: { role: true },
     });
-    if (!actor || actor.role !== "super_admin") {
+    if (!actor || !hasAdminConsoleAccess(actor.role)) {
       throw new AuthorizationDeniedError();
     }
     if (actorId === targetId) throw new SelfRoleChangeError();

@@ -9,6 +9,7 @@ import { parseJsonRequest } from "@/lib/http/parse-json-request";
 import { rateLimitResponse } from "@/lib/http/rate-limit-response";
 import { checkProductMutationLimit } from "@/lib/rate-limit";
 import { moderateProductSchema, productIdSchema } from "@/lib/validation/products";
+import { invalidateSuperAdminRecordLists } from "@/lib/super-admin-cache-tags";
 
 export async function PATCH(
   request: Request,
@@ -38,6 +39,7 @@ export async function PATCH(
     revalidatePath("/super-admin/products/scheduled-products");
     revalidatePath("/super-admin/products");
     revalidatePath("/");
+    invalidateSuperAdminRecordLists();
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof SuspendedMerchantProductError) {

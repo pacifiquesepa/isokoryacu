@@ -148,19 +148,17 @@ export async function upsertMerchantStaffAssignment(
   const rolePermissions = customRole
     ? expandMerchantPermissions(customRole.permissions.filter(isMerchantPermission))
     : null;
-  const flags = rolePermissions
-    ? legacyPermissionFlags(rolePermissions)
-    : {
-        canManageProducts: input.canManageProducts,
-        canManageOrders: input.canManageOrders,
-        canManageStaff: input.canManageStaff,
-        canManageFinancialProfile: input.canManageFinancialProfile,
-      };
+  const grantedPermissions = rolePermissions ?? legacyMerchantPermissions({
+    canManageProducts: input.canManageProducts,
+    canManageOrders: input.canManageOrders,
+    canManageStaff: input.canManageStaff,
+    canManageFinancialProfile: input.canManageFinancialProfile,
+  }, input.role);
+  const flags = legacyPermissionFlags(grantedPermissions);
   const role = customRole ? MerchantStaffRole.support : input.role;
   if (!input.isOwner && role === "owner") {
     throw new AuthorizationDeniedError();
   }
-  const grantedPermissions = rolePermissions ?? legacyMerchantPermissions(flags, role);
   if (!input.isOwner) {
     assertGrantableMerchantPermissions(grantedPermissions, input.grantablePermissions);
   }

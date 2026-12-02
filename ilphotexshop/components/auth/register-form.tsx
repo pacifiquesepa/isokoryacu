@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import Image from "next/image";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 type RegistrationResponse = {
   error?: string;
@@ -11,14 +12,17 @@ type RegistrationResponse = {
 };
 
 export default function RegisterForm() {
-  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  useToastStatus(error, notice);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMessage("");
+    setError("");
+    setNotice("");
     setIsSubmitting(true);
 
     const form = event.currentTarget;
@@ -26,7 +30,7 @@ export default function RegisterForm() {
     const password = String(formData.get("password") ?? "");
     const confirmPassword = String(formData.get("confirmPassword") ?? "");
     if (password !== confirmPassword) {
-      setMessage("Passwords do not match.");
+      setError("Passwords do not match.");
       setIsSubmitting(false);
       return;
     }
@@ -45,14 +49,14 @@ export default function RegisterForm() {
       const result = (await response.json()) as RegistrationResponse;
 
       if (!response.ok) {
-        setMessage(result.error ?? "Registration could not be completed.");
+        setError(result.error ?? "Registration could not be completed.");
         return;
       }
 
-      setMessage(result.message ?? "You can now sign in.");
+      setNotice(result.message ?? "You can now sign in.");
       form.reset();
     } catch {
-      setMessage("Registration is temporarily unavailable. Please try again.");
+      setError("Registration is temporarily unavailable. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -173,9 +177,6 @@ export default function RegisterForm() {
           >
             {isSubmitting ? "Creating account…" : "Create account"}
           </button>
-          <p aria-live="polite" className="min-h-5 text-sm text-[var(--text-secondary)]">
-            {message}
-          </p>
         </form>
 
         <p className="mt-3 text-center text-sm text-[var(--text-secondary)]">

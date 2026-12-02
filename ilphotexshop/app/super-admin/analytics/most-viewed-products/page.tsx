@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { ArrowLeft, Eye } from "lucide-react";
-import { getSuperAdminMostViewedProducts } from "@/lib/data-access/super-admin-analytics";
+import SuperAdminAnalyticsReportExports from "@/components/super-admin/analytics-report-exports";
+import {
+  getSuperAdminMostViewedProducts,
+  type SuperAdminAnalyticsReport,
+} from "@/lib/data-access/super-admin-analytics";
 import { resolveAnalyticsDateRange } from "@/lib/validation/super-admin-analytics";
 
 export const metadata: Metadata = {
@@ -16,9 +21,50 @@ export default async function MostViewedProductsPage({
 }: {
   searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
 }) {
+  await connection();
   const params = await searchParams;
   const { range, error } = resolveAnalyticsDateRange(params.from, params.to);
   const report = await getSuperAdminMostViewedProducts(range);
+  const reportForExport: SuperAdminAnalyticsReport = {
+    title: "Most Viewed Products",
+    description: "Top 100 products ranked by recorded storefront views.",
+    notice:
+      "The product list is limited to the top 100. Total recorded views and unique authenticated viewers cover the selected date range; anonymous views are not attributed to accounts.",
+    rangeLabel: `${range.from} – ${range.to}`,
+    dateRange: { from: range.from, to: range.to, max: range.max },
+    metrics: [
+      {
+        label: "Recorded views",
+        value: report.totalViews,
+        detail: "All recorded product views in this period",
+        tone: "blue",
+        href: "/super-admin/analytics/most-viewed-products",
+      },
+      {
+        label: "Unique authenticated viewers",
+        value: report.uniqueAuthenticatedViewers,
+        detail: "Distinct signed-in accounts that viewed a product",
+        tone: "green",
+        href: "/super-admin/analytics/most-viewed-products",
+      },
+      {
+        label: "Products ranked",
+        value: report.products.length,
+        detail: "Top 100 products by recorded views",
+        tone: "yellow",
+        href: "/super-admin/analytics/most-viewed-products",
+      },
+    ],
+    columns: ["Product", "Category", "Status", "View activity"],
+    rows: report.products.map((product) => ({
+      id: product.id,
+      label: product.name,
+      detail: product.category,
+      indicator: product.isPublished ? "Published" : "Not published",
+      metric: `${numberFormat.format(product.views)} views · ${numberFormat.format(product.authenticatedViewers)} authenticated viewers`,
+      href: `/super-admin/records/products/${encodeURIComponent(product.id)}`,
+    })),
+  };
 
   return (
     <div className="super-admin-analytics-page">
@@ -85,6 +131,7 @@ export default async function MostViewedProductsPage({
             <h2>Product ranking</h2>
             <p>Top 100 products by recorded views.</p>
           </div>
+          <SuperAdminAnalyticsReportExports report={reportForExport} />
         </div>
         {report.products.length ? (
           <div className="super-admin-records-table-wrap">

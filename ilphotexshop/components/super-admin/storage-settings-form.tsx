@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export type StorageSettings = {
   storageProvider: "database" | "local";
@@ -20,6 +21,7 @@ export default function StorageSettingsForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -67,9 +69,7 @@ export default function StorageSettingsForm({
         Local storage is exposed only as a deployment mode; database storage remains
         authoritative for private documents unless a managed object provider is connected.
       </div>
-      <div aria-live="polite" className="super-admin-profile-form-footer">
-        {error && <p className="is-error">{error}</p>}
-        {notice && <p className="is-success">{notice}</p>}
+      <div className="super-admin-profile-form-footer">
         <button disabled={busy} type="submit">{busy ? "Saving…" : "Save storage settings"}</button>
       </div>
     </form>

@@ -6,6 +6,7 @@ import { rateLimitResponse } from "@/lib/http/rate-limit-response";
 import { checkMerchantAccessWriteLimit } from "@/lib/rate-limit";
 import { userIdSchema } from "@/lib/validation/users";
 import { eraseMerchantKycSchema } from "@/lib/validation/merchant-kyc";
+import { invalidateSuperAdminRecordLists } from "@/lib/super-admin-cache-tags";
 
 type MerchantKycEraseContext = {
   params: Promise<{ id: string }>;
@@ -46,6 +47,7 @@ export async function DELETE(
         { status: 409 },
       );
     }
+    invalidateSuperAdminRecordLists();
     return Response.json(result, {
       headers: { "Cache-Control": "no-store" },
     });

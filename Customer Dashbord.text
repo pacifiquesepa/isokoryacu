@@ -1,0 +1,323 @@
+Muri ILPHOTX SHOP, Dashboard ya Customer ni ahantu umukiriya azajya acunga ibikorwa bye byose byo guhaha muri Our Market. Agomba kubona ibyo yaguze, ibyo yifuza kugura, uko orders ze zihagaze, ubwishyu yakoze, ubutumwa avugana n'abacuruzi, ndetse n'amakuru ajyanye na konti ye.
+
+Customer ntakwiye kubona ibikorwa bya Merchant cyangwa ibya Admin. Agomba kubona amakuru ajyanye na konti ye gusa.
+1. Customer Dashboard – Main Layout
+16
+Dashboard izaba igizwe n'ibice bine by'ingenzi:
+1. Left Sidebar: Navigation menu.
+2. Top Navbar: Search, notifications, messages, cart na profile.
+3. Main Content: Dashboard cards, charts n'ibikorwa bya Customer.
+4. Quick Actions: Shortcuts zo kugura, kureba orders no kwishyura.
+2. Main Sidebar na Sub-sidebar
+Dore uko sidebar ya Customer yakorwa:
+Main Navigation	Sub-navigation
+Dashboard	Overview
+Our Market	Browse Products, Categories, Featured Products, New Arrivals
+My Orders	All Orders, Pending Payment, Processing, Shipped, Delivered, Completed, Cancelled, Returns
+My Cart	Shopping Cart, Saved for Later
+Wishlist	My Wishlist, Saved Products
+Payments	Payment History, Pending Payments, Failed Payments, Refunds
+Messages	Merchant Chats, Customer Support
+Reviews & Ratings	My Reviews, Write a Review
+Addresses	My Addresses, Add New Address
+Notifications	All Notifications, Order Updates, Promotions
+My Profile	Personal Information, Email & Phone, Profile Photo
+My Settings	Change Password, Two-Factor Authentication, Language, Notifications, Appearance, Devices & Sessions
+Help & Support	FAQs, Contact Support, My Tickets
+2.1 Dashboard – Overview
+Iyo Customer yinjiye muri system, Dashboard niyo izajya imufungukira.
+in.pinterest.com
+Dashboard Cards
+Card	Icyo yerekana
+Total Orders	Orders zose Customer yakoze
+Pending Orders	Orders zitararangira
+Completed Orders	Orders yahawe cyangwa yarangije
+Total Spent	Amafaranga yose amaze gukoresha
+Pending Payments	Amafaranga atarishyurwa
+Wishlist Items	Ibicuruzwa yabikiye kugura nyuma
+Dashboard Charts
+Customer ashobora kubona:
+- Monthly Spending: Amafaranga yakoresheje buri kwezi.
+- Order History: Uko orders ze zagendaga mu bihe bitandukanye.
+- Payment Overview: Payments zakozwe, zitegereje kwemezwa n'izanze.
+- Shopping Activity: Ibicuruzwa yarebye n'ibyo yashyize muri cart.
+Recent Orders
+Hasi ya Dashboard hazajya hagaragara orders ziheruka.
+Order ID	Product	Amount	Status	Action
+ORD-001	Laptop	450,000 RWF	Shipped	Track
+ORD-002	Shoes	25,000 RWF	Delivered	Review
+ORD-003	Phone	300,000 RWF	Pending	Pay Now
+Izi ni sample data zerekana uko table izaba imeze.
+3. Our Market – Kugura Ibicuruzwa
+dribbble.com
+Iki gice niho Customer azajya ashakira ibicuruzwa byose byashyizwe kuri ILPHOTX SHOP n'abacuruzi batandukanye.
+Sub-navigation
+- Browse All Products
+- Categories
+- Featured Products
+- New Arrivals
+- Best Sellers
+- Discounted Products
+- Recently Viewed
+Uko gukora Purchase bizagenda
+1. Customer ashaka igicuruzwa akoresheje Search.
+2. Afungura Product Details.
+3. Areba amafoto, description, price, stock na Merchant ugurisha.
+4. Ahitamo quantity.
+5. Akanda Add to Cart cyangwa Buy Now.
+6. System imujyana kuri Checkout.
+7. Ahitamo delivery address.
+8. Areba total amount na delivery fees.
+9. Ahitamo payment method.
+10. Akora payment.
+11. System imwereka Payment Status na Order Confirmation.
+4. My Orders – Gucunga ibyo yaguze
+honeymehta.design
+Iki ni kimwe mu bice by'ingenzi kuri Customer.
+Sub-sidebar
+- All Orders
+- Pending Payment
+- Payment Verification
+- Processing
+- Ready for Delivery
+- Shipped
+- Delivered
+- Completed
+- Cancelled
+- Return Requests
+Order Details
+Iyo Customer afunguye Order, azabona:
+- Order ID.
+- Product name n'amafoto.
+- Merchant name.
+- Quantity.
+- Unit price.
+- Total amount.
+- Payment method.
+- Payment status.
+- Delivery address.
+- Order date.
+- Expected delivery date.
+- Tracking information.
+Order Tracking
+Urugero rw'uko Order izajya ikurikirana
+1. Order Placed
+   
+   Customer yatumije igicuruzwa.
+   Completed
+2. Payment Verified
+   
+   System yemeje ko amafaranga yishyuwe.
+   Completed
+3. Processing
+   
+   Merchant arimo gutegura igicuruzwa.
+   Completed
+4. Shipped
+   
+   Igicuruzwa cyoherejwe kuri Customer.
+   In Progress
+5. Delivered
+   
+   Customer yakiriye igicuruzwa.
+   Waiting
+Customer agomba no kugira ubushobozi bwo gusaba cancellation cyangwa return, ariko hakurikijwe policies za platform.
+5. My Cart – Shopping Cart
+dribbble.com
+Customer azajya abona ibicuruzwa byose yashyize muri cart.
+
+Buri product igaragaze:
+- Product image.
+- Product name.
+- Merchant name.
+- Unit price.
+- Quantity.
+- Subtotal.
+- Remove button.
+- Save for Later.
+Checkout Summary
+Item	Amount
+Subtotal	100,000 RWF
+Delivery Fee	3,000 RWF
+Tax	0 RWF
+Discount	5,000 RWF
+Total	98,000 RWF
+Icy'ingenzi: kubera ko ILPHOTX SHOP izaba igurishwamo n'abacuruzi benshi, niba Customer ashyize muri cart ibicuruzwa bya Merchants batandukanye, system igomba kubikora muri one checkout, ariko igabanye order mo sub-orders kuri buri Merchant. Buri Merchant abone ibicuruzwa bye gusa.
+6. Wishlist – Ibicuruzwa yifuza
+ecomdesignpro.com
+Customer ashobora kubika ibicuruzwa ashaka kugura nyuma.
+
+Sub-navigation:
+- My Wishlist
+- Saved Products
+- Recently Viewed
+Azajya ashobora:
+- Remove from Wishlist.
+- Add to Cart.
+- Buy Now.
+- Reba niba igicuruzwa cyongeye kuboneka.
+- Guhabwa notification iyo igiciro gihindutse, niba icyo gikorwa cyemejwe muri system.
+7. Payments – Amateka y'ubwishyu
+karma.life
+Customer azajya abona ubwishyu bwe bwose.
+Sub-navigation
+- All Transactions
+- Successful Payments
+- Pending Payments
+- Failed Payments
+- Refund History
+Payment details:
+- Transaction ID.
+- Order ID.
+- Amount.
+- Payment Method.
+- Transaction Date.
+- Payment Reference.
+- Status.
+Icy'ingenzi: Customer ntazajya yemeza ko yishyuye. Payment izajya yemezwa na payment integration cyangwa Super Admin/Admin bafite uburenganzira bwo kugenzura ubwishyu. Merchant na Customer bombi bazajya babona status yemejwe na system.
+8. Messages – Ubutumwa
+dribbble.com
+Customer azajya avugana na Merchant ku bicuruzwa cyangwa orders.
+
+Sub-navigation:
+- All Messages
+- Merchant Chats
+- Customer Support
+- Support Tickets
+Features:
+- Kohereza ubutumwa.
+- Kohereza amafoto.
+- Kwerekana online/offline.
+- Read receipts.
+- Guhuza chat na Product cyangwa Order.
+- Gufungura ikibazo kuri Customer Support.
+Customer azajya avugana na Merchant w'igicuruzwa gusa; ntazabona ubutumwa bw'abandi bakiriya.
+9. Reviews & Ratings
+Customer amaze kwakira igicuruzwa ashobora:
+- Gutanga star rating.
+- Kwandika review.
+- Gushyiraho ifoto y'igicuruzwa yakiriye.
+- Kuvugurura review ye hakurikijwe policy.
+- Kureba reviews yatanze mbere.
+Verified Purchase: Review igomba kuba ihujwe na order yemejwe ko yarangiye kugira ngo abantu batatanga reviews z'ibicuruzwa bataguze.
+10. Addresses – Aho azajya yakirira ibicuruzwa
+Customer ashobora kugira addresses nyinshi:
+- Home Address.
+- Work Address.
+- Other Address.
+Buri address igire:
+- Full Name.
+- Phone Number.
+- Country.
+- Province.
+- District.
+- Sector.
+- Cell.
+- Village.
+- Street/House Number.
+- Location Coordinates.
+- Default Address.
+Mu Rwanda, ushobora gushyiramo uburyo bwo guhitamo Province → District → Sector → Cell → Village.
+11. My Profile na My Settings
+My Profile
+- Full Name.
+- Email.
+- Phone Number.
+- Profile Photo.
+- Account Creation Date.
+- Account Verification Status.
+My Settings
+- Change Password.
+- Enable 2FA.
+- Language.
+- Appearance.
+- Notification Preferences.
+- Manage Devices.
+- Active Sessions.
+- Delete Account Request.
+Customer ashobora guhindura imyirondoro ye, ariko ntashobora guhindura global system settings.
+12. Help & Support
+Customer agomba kubona uburyo bwo gusaba ubufasha:
+- FAQs.
+- Contact Support.
+- Create Support Ticket.
+- My Support Tickets.
+- Live Chat (niba yashyizweho).
+- Support Phone.
+- Support Email.
+Support Phone na Email bizajya bigenwa na Super Admin muri System Settings.
+13. Uko Customer Dashboard izaba itandukanye n'izindi Roles
+Feature	Customer	Merchant	Super Admin
+Browse Products	Yes	Yes	Yes
+Buy Products	Yes	No	No
+Manage Products	No	Yes	Yes
+Manage Orders	Own Orders	Shop Orders	All Orders
+View Payments	Own Payments	Shop Earnings	All Payments
+Manage Staff	No	Shop Staff	All Users
+System Settings	No	No	Yes
+Analytics	Own Activity	Shop Analytics	Platform Analytics
+14. Uko wabitegura muri Next.js
+Ndasaba ko Customer dashboard iba muri /customer/ kugira ngo itavangirwa na Merchant cyangwa Admin.
+src/
+└── app/
+    └── customer/
+        ├── layout.tsx
+        ├── dashboard/
+        │   └── page.tsx
+        ├── market/
+        ├── orders/
+        ├── cart/
+        ├── wishlist/
+        ├── payments/
+        ├── messages/
+        ├── reviews/
+        ├── addresses/
+        ├── notifications/
+        ├── profile/
+        ├── settings/
+        └── support/
+Database models z'ingenzi muri Prisma
+- User
+- CustomerProfile
+- Address
+- Product
+- Cart
+- CartItem
+- Wishlist
+- WishlistItem
+- Order
+- OrderItem
+- Payment
+- Transaction
+- Conversation
+- Message
+- Review
+- Notification
+- SupportTicket
+Security na performance
+1. Customer abona orders ze gusa, ukoresheje customerId iva muri authenticated session.
+2. Backend igenzura ownership kuri buri API request; ntukizere customerId yoherejwe na frontend.
+3. Payment status ntihindurwa na Customer.
+4. Cart na stock bigomba kugenzurwa muri database transaction kugira ngo hatabaho overselling.
+5. Redis ikoreshwe kuri caching, sessions/rate limiting na notifications; PostgreSQL ibe yo ibika amakuru y'ingenzi burundu.
+6. Order, payment na refund history bigire audit trail.
+
+15. Uko Customer azakoresha system kuva atangiye kugeza arangije
+
+1. Our Market – Ashakisha ibicuruzwa.
+2. Product Details – Areba ibisobanuro by'igicuruzwa.
+3. Cart – Yongeramo ibyo ashaka kugura.
+4.Register / Login – Yiyandikisha cyangwa akinjira
+5. Checkout – Ahitamo address n'uburyo bwo kugeza ibicuruzwa.
+6. Payment – Yishyura akoresheje uburyo Super Admin yashyizeho.
+7. Order Tracking – Akurikirana uko order ye ihagaze.
+8. Delivery – Yakira ibicuruzwa.
+9. Review – Atanga amanota n'ibitekerezo.
+Inama yanjye: Customer Dashboard ntikwiye kuba igoye nka Super Admin cyangwa Merchant Dashboard. Igomba kuba yoroshye, yihuta kandi yibanda ku kugura, gukurikirana ibyo yaguze, kwishyura no kuvugana n'abacuruzi.
+
+Intambwe ikurikira yaba ugutegura Customer Dashboard UI Design yuzuye, irimo sidebar, top navbar, cards, charts, tables na responsive mobile layout, mbere yo gutangira kuyubaka muri Next.js.
+
+
+urasabwa kujya ushyiramo amacard ahoakenewe kandi amezeneza  akagaragara neza   hejuru ,kandi nahakenewe chart ugakoresha ayuruziga ahobiringobwa ndetse nahagaze  kugirango ajye agaragaza ibintuneza ,ugakora design yaburi page ikaba imezeneza , kandi ugakora system idafite akajagariki ,isaneza ,kandi ntushyiremo ibisobanturo bidakenewe  ukoreshe ibifite umumaro gusa ,kandi system ibe ifite security ,ikindi ibe iri responsive
+
+kandi kuri buri table hazajya haba hariho action iroho akajijo ka view Iyo ukanzeho uhita ubona byose  nibitagaragaye muritable  kandi bikaza biri kuri page imezeneza ifite design itiho logo ya system +name of system   na page ifite amabara neza ya system kandi hasi hari qrcode    byose bimezeneza ,harinakandi kantu kadesign kagaragaza download  kuburyo ushobora guhta ukora download pdf imezeneza igararaza ibyo byose nkuko wakoze view ukabibona ,hakazaho nindi design ya share imezeneza kuburyo umuntu ashobora guhita akora share yiyo pdf imezeneza   igaragara Iyo record neza

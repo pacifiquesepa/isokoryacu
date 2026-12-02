@@ -12,6 +12,7 @@ import {
   merchantAccessActionSchema,
   userIdSchema,
 } from "@/lib/validation/users";
+import { invalidateSuperAdminRecordLists } from "@/lib/super-admin-cache-tags";
 
 type MerchantAccessRouteContext = {
   params: Promise<{ id: string }>;
@@ -44,6 +45,7 @@ export async function PATCH(
       return Response.json({ error: "Merchant not found" }, { status: 404 });
     }
 
+    invalidateSuperAdminRecordLists();
     return Response.json(result, {
       headers: { "Cache-Control": "no-store" },
     });

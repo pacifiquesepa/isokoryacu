@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { getAuthenticatedUser } from "@/lib/authorization";
 import { apiErrorResponse } from "@/lib/http/api-error-response";
 import { parseJsonRequest } from "@/lib/http/parse-json-request";
 import { rateLimitResponse } from "@/lib/http/rate-limit-response";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   checkProductListingLimit,
@@ -53,12 +55,23 @@ export async function POST(
       return Response.json({ error: "Product not found" }, { status: 404 });
     }
 
-    await prisma.productEngagementEvent.create({
-      data: {
-        productId: product.id,
-        eventType: body.data.eventType,
-        cartSessionId: body.data.cartSessionId,
-      },
+    const user = await getAuthenticatedUser();
+    await prisma.$transaction(async (transaction) => {
+      const event = await transaction.productEngagementEvent.create({
+        data: {
+          productId: product.id,
+          eventType: body.data.eventType,
+          cartSessionId: body.data.cartSessionId,
+        },
+        select: { id: true },
+      });
+      if (user?.role === "customer") {
+        await transaction.$executeRaw(Prisma.sql`
+          UPDATE "ProductEngagementEvent"
+          SET "userId" = ${user.id}
+          WHERE "id" = ${event.id}
+        `);
+      }
     });
     return Response.json(
       { recorded: true },

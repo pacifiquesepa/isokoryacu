@@ -46,6 +46,7 @@ const optionalAccountText = (max: number) =>
 const merchantFinancialChangeFields = {
   accountName: z.string().trim().min(2).max(160),
   bankName: optionalAccountText(160),
+  bankBranch: optionalAccountText(160),
   bankAccountNumber: optionalAccountText(100),
   mobileMoneyProvider: optionalAccountText(100),
   mobileMoneyNumber: optionalAccountText(32),

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useToastStatus } from "@/components/shared/toast-provider";
 
 export type SmsSettings = {
   smsEnabled: boolean;
@@ -22,6 +23,7 @@ export default function SmsSettingsForm({
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastStatus(error, notice);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -92,9 +94,7 @@ export default function SmsSettingsForm({
       <div className="super-admin-data-note" role="note">
         Provider credentials remain in `SMS_API_KEY` and are never shown or stored in audit details.
       </div>
-      <div aria-live="polite" className="super-admin-profile-form-footer">
-        {error && <p className="is-error">{error}</p>}
-        {notice && <p className="is-success">{notice}</p>}
+      <div className="super-admin-profile-form-footer">
         <button type="button" disabled={testing || !testRecipient} onClick={sendTest}>{testing ? "Sending…" : "Send test SMS"}</button>
         <button disabled={busy} type="submit">{busy ? "Saving…" : "Save SMS settings"}</button>
       </div>

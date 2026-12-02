@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
-import { requireSuperAdminPageUser } from "@/lib/authorization";
+import { requireSuperAdminOnlyPageUser } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = {
@@ -16,7 +16,7 @@ const dateFormat = new Intl.DateTimeFormat("en-RW", {
 });
 
 export default async function ApplicationErrorsPage() {
-  await requireSuperAdminPageUser(
+  await requireSuperAdminOnlyPageUser(
     "/super-admin/monitoring/application-errors",
   );
   const [rows, total, errorCount, warningCount] = await Promise.all([

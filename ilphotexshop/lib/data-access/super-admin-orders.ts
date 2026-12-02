@@ -3,6 +3,7 @@ import "server-only";
 import { OrderStatus, Prisma } from "@prisma/client";
 import { requireSuperAdminPageUser } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
+import { getCustomerRefundPolicyError } from "@/lib/customer-refund-policy";
 import { userIdSchema } from "@/lib/validation/users";
 import { enqueueOrderNotifications } from "@/lib/data-access/order-notifications";
 
@@ -295,31 +296,76 @@ export async function createOrderRefundRequest(
   orderId: string,
   input: { amount: number; currency: string; reason: string },
 ) {
-  const order = await prisma.order.findFirst({
-    where: { id: orderId, customerId },
-    select: {
-      id: true,
-      subtotal: true,
-      deliveryFee: true,
-      currency: true,
-      status: true,
-    },
-  });
-  if (!order) return null;
-  if (input.currency !== order.currency.trim()) throw new Error("Refund currency must match the order");
-  if (input.amount > order.subtotal + order.deliveryFee) {
-    throw new Error("Refund amount cannot exceed the order total");
+  try {
+    return await prisma.$transaction(
+      async (transaction) => {
+        const order = await transaction.order.findFirst({
+          where: { id: orderId, customerId },
+          select: {
+            id: true,
+            subtotal: true,
+            deliveryFee: true,
+            currency: true,
+          },
+        });
+        if (!order) return null;
+        const activeRequest = await transaction.orderRefund.findFirst({
+          where: { orderId, status: { in: ["requested", "approved"] } },
+          select: { id: true },
+        });
+        const refunded = await transaction.orderRefund.aggregate({
+          where: { orderId, status: "refunded" },
+          _sum: { amount: true },
+        });
+        const policyError = getCustomerRefundPolicyError({
+          amount: input.amount,
+          orderTotal: order.subtotal + order.deliveryFee,
+          refundedAmount: refunded._sum.amount ?? 0,
+          currencyMatches: input.currency === order.currency.trim(),
+          hasActiveRequest: Boolean(activeRequest),
+        });
+        if (policyError) {
+          throw new CustomerRefundRequestError(
+            policyError.message,
+            policyError.status,
+          );
+        }
+
+        return transaction.orderRefund.create({
+          data: {
+            orderId,
+            requestedById: customerId,
+            amount: input.amount,
+            currency: input.currency,
+            reason: input.reason,
+            status: "requested",
+          },
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2034"
+    ) {
+      throw new CustomerRefundRequestError(
+        "The order refund status changed. Refresh the page and try again.",
+        409,
+      );
+    }
+    throw error;
   }
-  return prisma.orderRefund.create({
-    data: {
-      orderId,
-      requestedById: customerId,
-      amount: input.amount,
-      currency: input.currency,
-      reason: input.reason,
-      status: "requested",
-    },
-  });
+}
+
+export class CustomerRefundRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: 400 | 409,
+  ) {
+    super(message);
+    this.name = "CustomerRefundRequestError";
+  }
 }
 
 export async function createOrderDisputeRequest(
