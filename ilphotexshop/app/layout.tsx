@@ -47,7 +47,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback={null}>
             <CurrentPageRecordActions />
           </Suspense>
-          <PwaInstall />
+          <Suspense fallback={null}>
+            <PwaInstall />
+          </Suspense>
           {children}
         </ToastProvider>
       </body>
